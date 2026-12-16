@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A11yLens Agent-Good Fixture</title>
+  <meta name="description" content="Well-structured fixture for deterministic READ, INSPECT, GATHER, and USE checks.">
+  <link rel="canonical" href="http://127.0.0.1/agent-good.html">
+  <meta property="og:title" content="Agent Good Fixture">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="http://127.0.0.1/agent-good.html">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Agent Good"}</script>
+</head>
+<body>
+  <nav aria-label="Primary">
+    <a href="/accessible.html" data-testid="nav-accessible">View accessible fixture</a>
+  </nav>
+  <main>
+    <h1>Agent-Friendly Page</h1>
+    <h2>Pricing Table</h2>
+    <table>
+      <thead><tr><th scope="col">Plan</th><th scope="col">Price</th></tr></thead>
+      <tbody><tr><td>Open Source</td><td>$0</td></tr></tbody>
+    </table>
+    <form>
+      <label for="email-field">Work email</label>
+      <input id="email-field" name="email" type="email">
+      <label>Subscribe to release notes <input type="checkbox" data-test="opt-in"></label>
+      <button type="submit" data-cy="submit-form">Save preferences</button>
+    </form>
+  </main>
+</body>
+</html>

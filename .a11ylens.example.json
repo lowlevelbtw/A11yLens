@@ -1,0 +1,15 @@
+{
+  "configVersion": 1,
+  "dir": "./fixtures",
+  "pages": [
+    { "id": "accessible", "path": "/accessible.html", "label": "Accessible example" },
+    { "id": "violations", "path": "/violations.html", "label": "Violations example" }
+  ],
+  "maxPages": 25,
+  "navigationTimeoutMs": 10000,
+  "scanTimeoutMs": 15000,
+  "baselinePath": ".a11ylens-baseline.json",
+  "reportJsonPath": "a11ylens-report/report.json",
+  "reportHtmlPath": "a11ylens-report/report.html",
+  "failOnImpact": ["critical", "serious"]
+}

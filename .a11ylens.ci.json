@@ -1,0 +1,28 @@
+{
+  "configVersion": 1,
+  "dir": "./fixtures",
+  "pages": [
+    {
+      "id": "accessible",
+      "path": "/accessible.html",
+      "label": "Accessible fixture"
+    },
+    {
+      "id": "agent-good",
+      "path": "/agent-good.html",
+      "label": "Agent-good fixture"
+    }
+  ],
+  "maxPages": 25,
+  "concurrency": 2,
+  "navigationTimeoutMs": 10000,
+  "scanTimeoutMs": 15000,
+  "baselinePath": ".a11ylens-ci-baseline.json",
+  "reportJsonPath": "a11ylens-report/report.json",
+  "reportHtmlPath": "a11ylens-report/report.html",
+  "reportSarifPath": "a11ylens-report/report.sarif",
+  "failOnImpact": [
+    "critical",
+    "serious"
+  ]
+}

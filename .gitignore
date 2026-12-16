@@ -1,0 +1,7 @@
+node_modules/
+dist/
+a11ylens-report/
+*.tgz
+.DS_Store
+.a11ylens-baseline.json
+*.tmp

@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta property="og:title" content="Partial OG Only">
+  <script type="application/ld+json">{ invalid json</script>
+</head>
+<body>
+  <h1>First Heading</h1>
+  <h1>Second Heading</h1>
+  <h2></h2>
+  <h4>Skipped Level Heading</h4>
+  <table><tr><td>No header cells</td></tr></table>
+  <a href="/more">Click here</a>
+  <form>
+    <input type="text" placeholder="Enter username" data-test="dup">
+    <button type="button" aria-labelledby="missing-ref" data-test="dup"></button>
+    <button type="button">Save</button>
+    <button type="button">Save</button>
+  </form>
+</body>
+</html>

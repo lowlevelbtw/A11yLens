@@ -1,0 +1,194 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "a11ylens-1.0.0-sbom",
+  "documentNamespace": "https://a11ylens.local/spdx/a11ylens-1.0.0",
+  "creationInfo": {
+    "created": "2026-12-15T09:25:48Z",
+    "creators": [
+      "Tool: a11ylens-sbom-generator-1.0.0"
+    ]
+  },
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Package-a11ylens",
+      "name": "a11ylens",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright (c) 2026 A11yLens Contributors",
+      "primaryPackagePurpose": "APPLICATION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package--types-node-26.6.11",
+      "name": "@types/node",
+      "versionInfo": "26.6.11",
+      "downloadLocation": "https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40types/node@26.6.11"
+        }
+      ],
+      "comment": "npm integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==; scope: development"
+    },
+    {
+      "SPDXID": "SPDXRef-Package--typescript-typescript-linux-x64-7.0.2",
+      "name": "@typescript/typescript-linux-x64",
+      "versionInfo": "7.0.2",
+      "downloadLocation": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.0.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40typescript/typescript-linux-x64@7.0.2"
+        }
+      ],
+      "comment": "npm integrity: sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==; scope: development"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-axe-core-4.14.1",
+      "name": "axe-core",
+      "versionInfo": "4.14.1",
+      "downloadLocation": "https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MPL-2.0",
+      "licenseDeclared": "MPL-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/axe-core@4.14.1"
+        }
+      ],
+      "comment": "npm integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==; scope: runtime"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-playwright-1.65.2",
+      "name": "playwright",
+      "versionInfo": "1.65.2",
+      "downloadLocation": "https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/playwright@1.65.2"
+        }
+      ],
+      "comment": "npm integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==; scope: runtime"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-playwright-core-1.65.2",
+      "name": "playwright-core",
+      "versionInfo": "1.65.2",
+      "downloadLocation": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/playwright-core@1.65.2"
+        }
+      ],
+      "comment": "npm integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==; scope: runtime"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-typescript-7.0.2",
+      "name": "typescript",
+      "versionInfo": "7.0.2",
+      "downloadLocation": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/typescript@7.0.2"
+        }
+      ],
+      "comment": "npm integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==; scope: development"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-undici-types-8.9.0",
+      "name": "undici-types",
+      "versionInfo": "8.9.0",
+      "downloadLocation": "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/undici-types@8.9.0"
+        }
+      ],
+      "comment": "npm integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==; scope: development"
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-a11ylens"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-a11ylens",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-axe-core-4.14.1"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-a11ylens",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-playwright-1.65.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-playwright-1.65.2",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-playwright-core-1.65.2"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package--types-node-26.6.11",
+      "relationshipType": "DEV_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-a11ylens"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package--types-node-26.6.11",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-undici-types-8.9.0"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-typescript-7.0.2",
+      "relationshipType": "DEV_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-a11ylens"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package--typescript-typescript-linux-x64-7.0.2",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-typescript-7.0.2"
+    }
+  ]
+}
