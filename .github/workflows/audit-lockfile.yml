@@ -1,0 +1,55 @@
+name: Audit lockfile regeneration (isolated)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Regenerate complete lockfile without changing pinned dependency versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp package-lock.json "$RUNNER_TEMP/original-lock.json"
+          npm install --package-lock-only --ignore-scripts --include=optional --no-audit --no-fund
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const l=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const missing=Object.keys(l.packages['node_modules/typescript'].optionalDependencies).filter(n=>!l.packages['node_modules/'+n]);
+          if(missing.length){console.error(missing);process.exit(3);}
+          NODE
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const prev=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/original-lock.json','utf8'));
+          const next=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for(const [name,p] of Object.entries(prev.packages)){
+            if(!name)continue;
+            const q=next.packages[name];
+            if(!q||p.version!==q.version||p.integrity!==q.integrity)throw Error('Existing dependency changed: '+name);
+          }
+          const additions=[];
+          for(const [path,p] of Object.entries(next.packages)){
+            if(path in prev.packages)continue;
+            if(!path.startsWith('node_modules/@typescript/typescript-')||p.version!=='7.0.2'||!p.optional||!p.dev||!p.integrity)throw Error('Unexpected dependency addition '+path);
+            const name=path.slice('node_modules/'.length);
+            const license=p.license||JSON.parse(execFileSync('npm',['view',name+'@'+p.version,'license','--json'],{encoding:'utf8'}));
+            additions.push({path,license});
+          }
+          if(additions.length!==19)throw Error('Expected 19 platform entries, received '+additions.length);
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/lock-audit-result.json',JSON.stringify({lock:next,additions}));
+          NODE
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo 'A11YLENS_LOCK_RESULT_BEGIN'
+          cat "$RUNNER_TEMP/lock-audit-result.json"
+          echo
+          echo 'A11YLENS_LOCK_RESULT_END'
