@@ -6,12 +6,12 @@
 
 ## Independently Authored Components
 - `src/cli.ts`, `src/config.ts`, `src/scan.ts`, `src/agent.ts`, `src/normalize.ts`, `src/baseline.ts`, `src/guidance.ts`, `src/report.ts`, `src/sarif.ts`, `src/version.ts`
-- `test/unit.test.ts` (57 unit tests), `test/integration.test.ts` (10 real-Chromium integration tests)
+- `test/unit.test.ts` (67 unit tests), `test/integration.test.ts` (13 real-Chromium integration tests)
 - `fixtures/{accessible,agent-good,agent-issues,violations}.html`
 
 ## Approved External Dependencies (Not First-Party)
 - Runtime: `axe-core@4.14.1` (MPL-2.0), `playwright@1.65.2` (Apache-2.0), `playwright-core@1.65.2` (Apache-2.0).
-- Development: `typescript@7.0.2` (Apache-2.0), `@typescript/typescript-linux-x64@7.0.2` (Apache-2.0), `@types/node@26.6.11` (MIT), `undici-types@8.9.0` (MIT).
+- Development: `typescript@7.0.2` (Apache-2.0), `@typescript/typescript-*` platform variants at `7.0.2` (Apache-2.0; optional development binaries, all 20 listed in the lockfile and SBOM), `@types/node@26.6.11` (MIT), `undici-types@8.9.0` (MIT).
 - Complete machine-readable inventory: `SBOM.spdx.json` (SPDX 2.3) and `THIRD_PARTY_NOTICES.md`.
 - Zero vendored third-party source code or bundled proprietary binaries are committed in the repository.
 
@@ -26,4 +26,4 @@
 
 ## Platform & Lockfile Scope
 
-- The pinned `package-lock.json` and `SBOM.spdx.json` were generated and verified on Linux x64 (Node.js 22+ LTS). Cross-platform verification on macOS and Windows is pending execution on those platforms.
+- The pinned `package-lock.json` and `SBOM.spdx.json` include all 20 optional native TypeScript platform variants. The lockfile was regenerated and clean-installed on a Linux x64 Node.js 26 / npm 11 GitHub runner without changing existing dependency versions or integrity values. Native macOS and Windows execution is not yet verified. The CI matrix provides separate Node.js 22 and 26 results.

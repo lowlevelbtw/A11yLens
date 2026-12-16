@@ -28,3 +28,7 @@
 ### Release Candidate 4 (Residual LOOP-17 Late CDP Command Failure Closure)
 - **Lifecycle-wide terminal CDP failure handling (`LOOP-17`):** Unexpected `Fetch.failRequest` and `Fetch.continueResponse` rejections in `src/scan.ts` are now terminal across the entire page scan lifecycle (navigation, selector wait, `axe-core` evaluation, normalization, and screenshots), promptly closing the affected context, draining in-flight CDP command handlers before scan completion so pending handlers cannot race a successful result, and distinguishing expected teardown cancellation from mid-scan security failures.
 - **Regression coverage:** Added deterministic unit regression tests for late `Fetch.failRequest` and `Fetch.continueResponse` failures during `axe-core` execution, delayed pending CDP command rejection racing scan completion, and expected teardown cancellation (`80/80` tests total).
+
+### Release packaging verification (LOOP-22)
+- Regenerated the complete optional TypeScript platform inventory using npm 11 in isolated hosted CI; retained existing dependency versions and integrity values, and aligned the SPDX SBOM and third-party notices.
+- CI matrix jobs now report independently (`fail-fast: false`). Native macOS and Windows execution remains unverified.
