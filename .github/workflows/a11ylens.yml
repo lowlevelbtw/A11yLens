@@ -1,0 +1,33 @@
+name: A11yLens Accessibility Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  a11ylens:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '26']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install chromium --only-shell
+      - run: npm run build
+      - run: npm test
+      - run: node dist/src/cli.js scan --config .a11ylens.ci.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11ylens-report-node-${{ matrix.node-version }}
+          path: a11ylens-report/
