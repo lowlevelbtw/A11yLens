@@ -56,7 +56,7 @@ For missing browser system dependencies, see [Playwright's installation guide](h
 npm run scan -- --dir ./fixtures
 ```
 
-Open [the generated HTML report](#reports-and-ci) at `a11ylens-report/report.html`. The included fixtures contain intentional accessibility violations, so exit code 1 is expected when blocking issues are found.
+Open `a11ylens-report/report.html` in your browser. The included fixtures contain intentional accessibility violations, so exit code 1 is expected when blocking issues are found.
 
 ### Scan a local application
 
