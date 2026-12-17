@@ -225,7 +225,11 @@ export async function discoverHtmlPages(
     let id = baseId;
     if (usedIds.has(id)) {
       const suffix = createHash('sha256').update(rel).digest('hex').slice(0, 6);
-      id = `${baseId}-${suffix}`;
+      const candidate = `${baseId}-${suffix}`;
+      id = candidate;
+      for (let counter = 2; usedIds.has(id); counter += 1) {
+        id = `${candidate}-${counter}`;
+      }
     }
     usedIds.add(id);
     const encodedRel = rel.split('/').map((seg) => encodeURIComponent(seg)).join('/');
