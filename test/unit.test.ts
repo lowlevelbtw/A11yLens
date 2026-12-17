@@ -1486,6 +1486,28 @@ test('unit: discoverHtmlPages produces collision-safe IDs and throws ConfigError
   }
 });
 
+test('unit: discoverHtmlPages resolves collisions with previously used hash-suffixed IDs', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'a11ylens-discover-secondary-'));
+  try {
+    await mkdir(join(dir, 'a'), { recursive: true });
+    await mkdir(join(dir, 'a-b'), { recursive: true });
+    // fea47a is the first six SHA-256 hex digits of a-b/c.html.
+    // The a/ directory is visited before a-b/, reserving the hash candidate.
+    for (const file of ['a/b-c.html', 'a/b-c-fea47a.html', 'a/b-c-fea47a-2.html', 'a-b/c.html']) {
+      await writeFile(join(dir, file), '<h1>Page</h1>', 'utf8');
+    }
+    const pages = await discoverHtmlPages(dir, 10);
+    assert.equal(pages.length, 4);
+    assert.equal(new Set(pages.map((page) => page.id)).size, 4);
+    assert.equal(pages.find((page) => page.path === '/a/b-c.html')?.id, 'a-b-c');
+    assert.equal(pages.find((page) => page.path === '/a-b/c.html')?.id, 'a-b-c-fea47a-3');
+    assert.deepEqual(await discoverHtmlPages(dir, 10), pages);
+    assert.doesNotThrow(() => parseConfig({ configVersion: 1, dir, pages }, dir));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('unit: CLI parses --force and APP_VERSION matches package.json format', () => {
   const parsed = parseCliArgs(['node', 'cli.js', 'baseline', '--force']);
   assert.equal(parsed.command, 'baseline');
