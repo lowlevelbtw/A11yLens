@@ -1,248 +1,277 @@
 <h1 align="center">A11yLens</h1>
 
+<p align="center"><strong>Build accessible interfaces. Make regressions visible.</strong></p>
+
+<p align="center">Local-first accessibility and AI-agent usability testing for the web.</p>
+
 <p align="center">
-  <strong>See accessibility issues. Understand agent usability. Prevent regressions.</strong>
+  <a href="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/lowlevelbtw/A11yLens/a11ylens.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
+  <img alt="Node.js 22 and 26 tested in CI" src="https://img.shields.io/badge/Node.js-22%20%7C%2026-339933?style=flat-square">
+  <img alt="Source version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-555?style=flat-square">
 </p>
 
 <p align="center">
-  A local-first testing CLI for web interfaces used by people and AI agents.
-</p>
-
-<p align="center">
-  <a href="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml"><img src="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/Node.js-22%20%7C%2026-339933?style=flat-square" alt="Node.js 22 and 26 CI matrix">
-  <img src="https://img.shields.io/badge/local--first-no%20telemetry-555?style=flat-square" alt="Local-first, no telemetry">
-  <img src="https://img.shields.io/badge/source-v1.0.0-555?style=flat-square" alt="Source version 1.0.0">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#agent-usability">Agent usability</a> ·
+  <a href="#regression-testing">Regression testing</a> ·
+  <a href="#security-and-limitations">Security</a>
 </p>
 
 ---
 
-## What is A11yLens?
+## Overview
 
-A11yLens scans local web pages, identifies automated accessibility findings, examines DOM signals that affect AI-agent usability, and compares results against a reviewed baseline.
+A11yLens is an open-source command-line tool for testing local web interfaces before deployment. It combines automated accessibility checks with DOM-based agent usability analysis and baseline comparison.
 
-It is designed for frontend developers and teams who want actionable feedback before deployment, without sending page content to an external scanning service or language model.
+- **Accessibility:** Find issues with [axe-core](https://github.com/dequelabs/axe-core) and review affected elements, impact levels and remediation guidance.
+- **Agent usability:** Identify structural, naming and locator problems that can make interfaces difficult for automated agents to use.
+- **Regression testing:** Compare scans with a reviewed baseline to detect new or worsened findings.
+- **Reporting:** Generate HTML and JSON reports, optional SARIF output and failure screenshots.
 
-Built with TypeScript, Node.js, Playwright Chromium and [axe-core](https://github.com/dequelabs/axe-core), it runs against static HTML directories or loopback development servers.
-
-**A11yLens is a CLI, not an agent runtime or a WCAG certification tool.**
-
-## What it does
-
-| Capability | What you get |
-| --- | --- |
-| Accessibility scanning | Automated axe-core findings, impact levels, affected elements and remediation guidance for supported rules. |
-| Agent usability | Four-pillar DOM inspection covering structure, locators, information and controls. |
-| Regression detection | Conservative comparison against a saved baseline, including new findings and severity escalations. |
-| Reporting | JSON, self-contained zero-JavaScript HTML reports, optional SARIF 2.1.0 and failure screenshots. |
-| Development workflow | Configured page scans, viewport and color-scheme selection, and static-directory watch mode. |
-| CI integration | Configurable impact thresholds, predictable exit codes and GitHub step summaries. |
+Scans run locally using Playwright Chromium. There are no external AI calls or telemetry.
 
 ## Quick start
 
-The source is available on GitHub. The currently verified environment is **Linux x64 with Node.js 22 or 26**.
+**Requirements:** Git, npm and Node.js 22 or 26. Linux x64 is the currently verified platform.
 
-> [!IMPORTANT]
-> The unscoped `a11ylens` name on npm belongs to an unrelated project. Do not run bare `npx a11ylens` or install that registry package. Use the checkout or a locally built tarball until an official package namespace is announced.
+**Distribution:** Install from source or a local tarball. The public npm package named `a11ylens` is unrelated to this repository.
 
-### 1. Build from source
+### Build
 
 ```bash
 git clone https://github.com/lowlevelbtw/A11yLens.git
 cd A11yLens
 npm ci
-npx --no-install playwright install chromium --only-shell
+npx --no-install playwright install \
+  chromium --only-shell
 npm run build
 ```
 
-If Chromium requires additional operating-system libraries, consult the [Playwright browser installation guide](https://playwright.dev/docs/browsers).
+For missing browser system dependencies, see [Playwright's installation guide](https://playwright.dev/docs/browsers).
 
-### 2. Scan the included examples
-
-```bash
-node dist/src/cli.js scan --config .a11ylens.example.json
-```
-
-The example includes a page with intentional violations. A nonzero accessibility-gate exit code is expected for failing examples.
-
-Open the generated `a11ylens-report/report.html` in a browser to explore the findings, or inspect `a11ylens-report/report.json` for structured results.
-
-### 3. Scan your own project
-
-For a static directory or a running local development server:
+### Run your first scan
 
 ```bash
-node dist/src/cli.js scan --dir ./fixtures --json
-node dist/src/cli.js scan --origin http://localhost:3000 --viewport=375x812 --color-scheme=dark
+npm run scan -- --dir ./fixtures
 ```
 
-Replace the example directory or origin with your own. Origins must be local loopback HTTP(S) addresses.
+Open [the generated HTML report](#reports-and-ci) at `a11ylens-report/report.html`. The included fixtures contain intentional accessibility violations, so exit code 1 is expected when blocking issues are found.
 
-To use the CLI in another checkout, build a local package with `npm pack`, install the resulting tarball using its filesystem path, and invoke the installed binary with `npx --no-install a11ylens`. Install Chromium in that environment as required.
+### Scan a local application
+
+Start your development server, then run:
+
+```bash
+npm run scan -- \
+  --origin http://localhost:3000
+```
+
+Replace the port with your application's port. Only loopback HTTP(S) origins and local directories are supported.
+
+<details>
+<summary>Install the CLI in another project</summary>
+
+Build the package from this checkout:
+
+```bash
+npm pack
+```
+
+In your application directory, install the generated tarball using its actual filesystem path:
+
+```bash
+npm install /path/to/a11ylens-1.0.0.tgz
+npx --no-install playwright install \
+  chromium --only-shell
+```
+
+Run the installed binary locally (Linux):
+
+```bash
+./node_modules/.bin/a11ylens scan --dir ./dist
+```
+
+Replace `./dist` with your static output directory. Do not install the unrelated registry package or use bare `npx a11ylens`.
+
+</details>
 
 ## How it works
 
 ```mermaid
 flowchart TD
-    A[Static directory or loopback server] --> B[Validate configuration and paths]
-    B --> C[Scan with Playwright Chromium]
-    C --> D[axe-core accessibility checks]
-    C --> E[Four-pillar DOM inspection]
-    D --> F[Normalize findings]
-    E --> F
-    F --> G[Compare reviewed baseline if present]
-    G --> H[Reports and CI gate]
-    H --> I[Review, fix and rescan]
-    I --> A
+    A[Local web page] --> B[Validate and scan]
+    B --> C[Accessibility checks]
+    B --> D[Agent usability checks]
+    C --> E[Normalize findings]
+    D --> E
+    E --> F[Compare baseline if present]
+    F --> G[Reports and CI gate]
 ```
 
-A11yLens separates automated accessibility findings from agent-readiness heuristics. A clean result in either does not establish that a real user or agent can complete every task.
+Review the findings, fix the underlying issues in your application and scan again. A11yLens does not modify application source code.
 
-## Four pillars of agent usability
+## Agent usability
 
-A11yLens examines the rendered light DOM using its documented `dom-heuristic-v1` naming and inspection method.
+Four diagnostic pillars complement the accessibility scan:
 
-| Pillar | Question | Example signals |
-| --- | --- | --- |
-| **READ** | Can the primary content be understood? | Document title, language, main landmark and heading hierarchy. |
-| **INSPECT** | Can interactive elements be identified reliably? | Unique attribute locators and ambiguous selectors. |
-| **GATHER** | Can useful information be extracted? | Structured metadata, JSON-LD, table headers and descriptive links. |
-| **USE** | Can controls be understood and distinguished? | Accessible-name heuristics, input labels and duplicate control names. |
+| Pillar | What it examines |
+| --- | --- |
+| **READ** | Page title, language, landmarks and headings. |
+| **INSPECT** | Unique element locators and ambiguous selectors. |
+| **GATHER** | Structured metadata, table headers and descriptive links. |
+| **USE** | Control names, form labels and duplicate names. |
 
-These signals are diagnostic. They do not execute an autonomous agent, calculate full W3C accessible names or prove successful real-world interaction.
+These light-DOM heuristics (`dom-heuristic-v1`) help identify potential interaction barriers. They do not execute agents, implement the full accessible-name algorithm or guarantee successful agent interactions.
 
-## Configure and run
+## Regression testing
 
-Create a starter configuration:
+Create a configuration in your checkout:
 
 ```bash
 node dist/src/cli.js init
 ```
 
-See [the example configuration](.a11ylens.example.json) for a working setup. Common settings:
-
-| Setting | Purpose |
-| --- | --- |
-| `dir` or `origin` | Exactly one input: local static directory or loopback HTTP(S) origin. |
-| `pages` | Page IDs, paths, optional labels, selector waits, viewport and color scheme. |
-| `failOnImpact` | Select critical, serious, moderate or minor accessibility impacts for gating. |
-| `viewport`, `colorScheme` | Global viewport and light/dark browser preference. |
-| `maxPages`, `concurrency` | Bound page count (1–100) and concurrent scanning (1–16). |
-| `navigationTimeoutMs`, `scanTimeoutMs` | Bound navigation and scan time. |
-| `baselinePath`, `reportJsonPath`, `reportHtmlPath`, `reportSarifPath` | Contained output paths; conflicting paths are rejected. |
-| `screenshots` | Enable optional failure screenshots. |
-| `axe` | Configure rule tags, include/exclude selectors and disabled rules. |
-
-Additional commands:
+Edit `.a11ylens.json` to select your pages and review the initial scan before saving a baseline.
 
 ```bash
-# Emit SARIF and opt into failure screenshots
-node dist/src/cli.js scan --config .a11ylens.example.json --sarif a11ylens-report/report.sarif --screenshots
-
-# Watch a static directory, including nested directories
-node dist/src/cli.js scan --dir ./fixtures --watch
-
-# Show CLI help or version
-node dist/src/cli.js --help
-node dist/src/cli.js --version
+npm run scan
+node dist/src/cli.js baseline
+npm run scan
 ```
 
-## Prevent regressions
+The baseline records known findings. Subsequent scans detect new violations and severity escalations. Incomplete findings and changes to scan scope are handled conservatively rather than silently counted as fixes.
 
-A baseline records known findings so subsequent scans can identify meaningful changes rather than simply comparing violation counts.
-
-Create a baseline only after reviewing the current findings:
-
-```bash
-node dist/src/cli.js baseline --config .a11ylens.json
-node dist/src/cli.js scan --config .a11ylens.json
-```
-
-An existing baseline requires explicit `--force` to overwrite. Do not regenerate baselines automatically in pull-request CI; doing so can hide regressions.
-
-The conservative `hybrid-v1` matcher distinguishes new and escalated findings from known findings, confident resolutions and uncertain comparisons. Removed pages, changed scan scope, disabled rules and findings that move to incomplete/manual review are not silently treated as fixed.
+Baseline updates require explicit `--force` when a baseline already exists. Do not regenerate baselines automatically in pull-request CI.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Gate clear or review-only outcome (`CLEAR` / `REVIEW`). |
-| `1` | Blocking threshold violations or baseline regressions (`BLOCKED`). |
-| `2` | Configuration, browser, scanning or output error. |
+| `0` | Clear or review-only outcome. |
+| `1` | Blocking violations or regressions. |
+| `2` | Configuration, browser, scan or output error. |
 
-**Exit code 0 does not mean the site is accessible.** Review-only outcomes still require human attention.
+An exit code of 0 is not proof of accessibility. Review-only results require human attention.
+
+## Configuration and CLI
+
+Use [the example configuration](.a11ylens.example.json) as a starting point.
+
+```bash
+node dist/src/cli.js --help
+```
+
+<details>
+<summary>Configuration reference</summary>
+
+| Option | Purpose |
+| --- | --- |
+| `dir` / `origin` | Exactly one local scan input. |
+| `pages` | IDs, paths, labels and optional selector waits, viewports or color schemes. |
+| `failOnImpact` | Impact threshold selection: critical, serious, moderate, minor. |
+| `viewport` | Width and height, as a string or numeric object. |
+| `colorScheme` | Light or dark browser preference. |
+| `maxPages` / `concurrency` | Page limit (1–100) and parallelism (1–16). |
+| `navigationTimeoutMs` / `scanTimeoutMs` | Navigation and scan time limits. |
+| `baselinePath` | Baseline file location. |
+| `reportJsonPath` / `reportHtmlPath` / `reportSarifPath` | Report locations within the project. |
+| `screenshots` | Opt-in screenshots of pages with violations. |
+| `axe` | Rule tags, include/exclude selectors and disabled rules. |
+
+Output path collisions are rejected.
+
+</details>
+
+<details>
+<summary>Additional command examples</summary>
+
+```bash
+# Run a specific configuration
+npm run scan -- \
+  --config .a11ylens.example.json
+
+# Change browser preferences
+npm run scan -- --dir ./fixtures \
+  --viewport=375x812 --color-scheme=dark
+
+# Write SARIF and capture screenshots
+npm run scan -- --dir ./fixtures \
+  --sarif a11ylens-report/report.sarif \
+  --screenshots
+
+# Watch a static directory
+npm run scan -- --dir ./fixtures --watch
+
+# Print the installed source version
+node dist/src/cli.js --version
+```
+
+</details>
 
 ## Reports and CI
 
-| Output | Use |
+| Output | Purpose |
 | --- | --- |
-| HTML | Human-readable inspection, impact filtering and remediation review. |
-| JSON | Structured findings for local tooling and automation. |
-| SARIF 2.1.0 | Machine-readable interchange with compatible analysis tooling. |
-| Failure screenshots | Optional visual context for failures. |
-| GitHub step summary | Concise results in GitHub Actions. |
+| HTML | Inspect findings and remediation guidance. |
+| JSON | Process structured scan results. |
+| SARIF 2.1.0 | Exchange results with compatible analysis tools. |
+| Screenshots | Review visual context for failing pages. |
+| GitHub step summary | Read scan results in Actions. |
 
-SARIF artifact URIs represent normalized HTTP route paths, not necessarily source-code file locations.
+JSON and HTML reports are written by default. SARIF and screenshots are opt-in. SARIF artifact URIs identify normalized HTTP routes, not necessarily repository source files.
 
-The repository includes a [GitHub Actions workflow](.github/workflows/a11ylens.yml) that installs pinned dependencies, builds the project, runs tests and checks the [CI fixture baseline](.a11ylens.ci.json). Adapt these checks to your project and keep baseline updates subject to review.
+The included [GitHub Actions workflow](.github/workflows/a11ylens.yml) builds the project, runs tests and checks the fixture baseline. Adapt it to your application rather than copying the fixture configuration unchanged.
 
-Generated reports and screenshots may contain DOM excerpts, accessible names and local paths. Treat them as potentially sensitive before publishing CI artifacts.
+## Security and limitations
 
-## Security and scope
+A11yLens is designed for **trusted local development and CI pages**.
 
-A11yLens runs without telemetry or external AI calls. Its scan security model is designed for **trusted local development and CI pages**:
+- Local static server containment, secret-file denial, guarded output writes and report sanitization.
+- HTTP(S) and WebSocket restrictions, cross-origin redirect interception, and disabled Worker and SharedWorker execution.
+- External page resources are blocked during local-only scanning; this may affect rendering.
 
-- Loopback-only origins and a contained local static server with symlink-escape and secret-file denial.
-- HTTP(S) and WebSocket request restrictions, cross-origin redirect interception, and disabled Worker and SharedWorker execution.
-- Isolated-world axe-core execution, sanitized report output and guarded file writes.
+A11yLens is not a security sandbox. Chromium's sandbox is disabled by default in Playwright, and the isolation model does not cover WebRTC, WebTransport or browser-engine exploits. Do not scan hostile content.
 
-External resources are blocked during local-only scans. Pages that rely on remote fonts, scripts or styles may consequently render differently.
+Automated checks cannot establish WCAG conformance or replace keyboard, screen reader and human accessibility testing. Generated reports may contain sensitive page information.
 
-A11yLens is not a malware sandbox. Playwright launches Chromium with its sandbox disabled by default; WebRTC, WebTransport and browser-engine vulnerabilities are outside the claimed isolation boundary.
+See [SECURITY.md](SECURITY.md) for the complete threat model and private vulnerability reporting instructions.
 
-Automated scanning detects only a subset of accessibility issues. Use manual keyboard, screen reader and other appropriate human testing to assess accessibility and WCAG conformance.
+## Verification
 
-Read the complete [security policy and threat model](SECURITY.md) before using the scanner.
+The v1.0.0 implementation includes **80 automated tests**: 67 unit tests and 13 real-Chromium integration tests.
 
-## Tests and compatibility
+| Environment | Hosted CI |
+| --- | --- |
+| Linux x64 / Node.js 22 | Passed |
+| Linux x64 / Node.js 26 | Passed |
+| Native macOS / Windows | Not yet verified |
 
-The v1.0.0 source includes **67 unit tests and 13 real-Chromium integration tests**.
-
-The hosted release verification passed on Linux x64 with both Node.js 22 and 26, including clean installation, TypeScript compilation, the complete test suite and the accessibility CI scan. See the [Actions history](https://github.com/lowlevelbtw/A11yLens/actions) for current results.
-
-Native macOS and Windows execution remains unverified. A successful CI run is evidence for the tested environment, not a guarantee of compatibility on every host.
-
-To run the checks locally after installing dependencies and Chromium:
+Run the checks from the source checkout after installing dependencies and Chromium:
 
 ```bash
 npm run build
 npm test
-node dist/src/cli.js scan --config .a11ylens.ci.json
+npm run scan -- --config .a11ylens.ci.json
 ```
 
-## Repository layout
+See the [live Actions history](https://github.com/lowlevelbtw/A11yLens/actions) for the latest results.
 
-```text
-A11yLens/
-├── src/                       CLI, scanner, heuristics and reporting
-├── test/                      Unit and real-Chromium integration tests
-├── fixtures/                  Local example pages
-├── docs/                      Architecture and provenance
-├── .github/workflows/         Automated verification
-├── .a11ylens.example.json      Example scan configuration
-├── .a11ylens.ci.json           CI scan configuration
-├── SBOM.spdx.json              Dependency inventory
-├── SECURITY.md                Threat model and reporting policy
-└── README.md
-```
+## Project resources
 
-Further reading: [Architecture](docs/ARCHITECTURE.md) · [Provenance](docs/PROVENANCE_AND_ORIGINALITY.md) · [Changelog](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md).
+| Resource | Description |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | Design decisions and module responsibilities. |
+| [Example configuration](.a11ylens.example.json) | Working fixture scan setup. |
+| [Changelog](CHANGELOG.md) | Implementation and release history. |
+| [Provenance](docs/PROVENANCE_AND_ORIGINALITY.md) | Source and dependency attribution. |
+| [Security policy](SECURITY.md) | Threat model and vulnerability reporting. |
+| [SBOM](SBOM.spdx.json) | Machine-readable dependency inventory. |
 
 ## Contributing
 
-Focused bug reports and pull requests are welcome. Include the operating system, Node.js version, configuration, minimal reproduction and actual test results. Preserve regression coverage and avoid unrelated changes.
+Focused pull requests and reproducible bug reports are welcome. Include your environment, minimal reproduction, expected behavior and actual test results.
 
-Use [GitHub Issues](https://github.com/lowlevelbtw/A11yLens/issues) for ordinary defects. Report vulnerabilities privately according to [SECURITY.md](SECURITY.md). Do not post credentials, private pages or sensitive scan outputs.
+Use [GitHub Issues](https://github.com/lowlevelbtw/A11yLens/issues) for ordinary bugs. Report vulnerabilities privately as described in the security policy. Never attach credentials or sensitive scan results.
 
 ## License
 
-A11yLens is licensed under the [MIT License](LICENSE). Dependencies retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the [SPDX software bill of materials](SBOM.spdx.json).
+[MIT License](LICENSE). Third-party dependencies retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
