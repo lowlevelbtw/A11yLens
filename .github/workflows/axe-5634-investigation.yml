@@ -1,0 +1,107 @@
+name: Clipped target size investigation
+# Diagnostic only. Do not merge into product CI.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/axe-5634-investigation.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: develop
+            ref: 2c38c3e16dc302b228424e60f42b3e8fa34c43ce
+          - label: fixed-grid-candidate
+            ref: 3bdf36dfedf4e2c448aac88c9b405b0a2a64b398
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dequelabs/axe-core
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Build exact upstream source
+        run: |
+          pnpm ci
+          pnpm run build
+      - name: Compare identical visible geometry and DOM placement
+        shell: bash
+        env:
+          CASE_LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/target-size-evidence"
+          mkdir -p "$evidence"
+          git rev-parse HEAD > "$evidence/SOURCE_COMMIT"
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          cp axe.js "$work/axe.js"
+          cd "$work"
+          printf '%s\n' '{"name":"target-size-probe","version":"1.0.0","private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.65.2 axe4140@npm:axe-core@4.14.0
+          cp package-lock.json "$evidence/"
+          ./node_modules/.bin/playwright install chromium --only-shell
+          cat > probe.cjs <<'JS'
+          const fs = require('node:fs');
+          const {chromium} = require('playwright');
+          // Reduced fixture derived from geometry in upstream issue #5634.
+          const cases = [
+            {id:'descendant',placement:'inside',spacer:340},
+            {id:'sibling',placement:'outside',spacer:340},
+            {id:'no-neighbor',placement:'none',spacer:340},
+            {id:'wider-visible',placement:'inside',spacer:320}
+          ];
+          function fixture(c) {
+            const button='<button id="outside" aria-label="Options" style="position:absolute;top:0;right:4px;width:44px;height:44px">Options</button>';
+            return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Target size clipping</title></head><body><main><div style="position:relative;width:400px"><div id="scroller" style="overflow-x:auto;margin-inline-end:52px"><div style="display:flex;width:600px;height:44px"><div style="flex:0 0 '+c.spacer+'px"></div><button id="cut" style="flex:0 0 auto;width:62px;height:44px">Sort</button>'+(c.placement==='inside'?button:'')+'</div></div>'+(c.placement==='outside'?button:'')+'</div></main></body></html>';
+          }
+          (async()=>{
+            const browser=await chromium.launch();
+            const results=[];
+            try {
+              for(const source of ['published-4.14.0','checkout']) {
+                for(const c of cases) {
+                  const page=await browser.newPage({viewport:{width:500,height:300}});
+                  try {
+                    await page.setContent(fixture(c));
+                    await page.addScriptTag(source==='checkout'?{path:'axe.js'}:{content:require('axe4140').source});
+                    const result=await page.evaluate(async()=>{
+                      const rect=id=>{const el=document.getElementById(id);if(!el)return null;const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+                      const cut=rect('cut'),scroll=rect('scroller'),outside=rect('outside');
+                      const visibleWidth=Math.min(cut.right,scroll.right)-Math.max(cut.left,scroll.left);
+                      const hitVisible=document.elementFromPoint(cut.left+visibleWidth/2,cut.top+10)?.id;
+                      const hitOutside=outside?document.elementFromPoint(outside.left+5,outside.top+10)?.id:null;
+                      if(hitVisible!=='cut'||(outside&&hitOutside!=='outside'))throw Error('Browser geometry control failed');
+                      const r=await axe.run(document,{runOnly:['target-size']});
+                      const findings=Object.fromEntries(['passes','violations','incomplete','inapplicable'].map(k=>[k,r[k].flatMap(rule=>rule.nodes.filter(n=>n.target.flat(Infinity).includes('#cut')).map(n=>({target:n.target,summary:n.failureSummary??null,checks:[...n.any,...n.all,...n.none].map(x=>({id:x.id,data:x.data}))})))]));
+                      return {version:axe.version,geometry:{cut,scroll,outside,visibleWidth,hitVisible,hitOutside},findings};
+                    });
+                    if(result.geometry.visibleWidth!==(c.spacer===340?8:28))throw Error('Unexpected clip width');
+                    results.push({source,case:c.id,...result});
+                  }finally{await page.close();}
+                }
+              }
+              const output={scope:'Independent #5634 geometry comparison; not a fix or WCAG interpretation',label:process.env.CASE_LABEL,browser:browser.version(),results};
+              fs.writeFileSync(process.env.RUNNER_TEMP+'/target-size-evidence/results.json',JSON.stringify(output,null,2));
+              console.log(JSON.stringify(output,null,2));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          cp probe.cjs "$evidence/"
+          node probe.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: target-size-${{ matrix.label }}
+          path: ${{ runner.temp }}/target-size-evidence/
+          if-no-files-found: warn
+          retention-days: 14
