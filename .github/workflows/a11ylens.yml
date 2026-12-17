@@ -26,6 +26,25 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: node dist/src/cli.js scan --config .a11ylens.ci.json
+      - name: Smoke test packed CLI in an isolated consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf -- "$scratch"' EXIT
+          npm pack --pack-destination "$scratch"
+          shopt -s nullglob
+          archives=("$scratch"/*.tgz)
+          test "${#archives[@]}" -eq 1
+          mkdir -p "$scratch/consumer/site"
+          cp fixtures/accessible.html "$scratch/consumer/site/index.html"
+          cd "$scratch/consumer"
+          printf '%s\n' '{"name":"a11ylens-smoke-consumer","version":"1.0.0","private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "${archives[0]}"
+          ./node_modules/.bin/a11ylens --version
+          ./node_modules/.bin/a11ylens scan --dir ./site
+          test -s a11ylens-report/report.html
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; JSON.parse(readFileSync("a11ylens-report/report.json", "utf8"));'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
