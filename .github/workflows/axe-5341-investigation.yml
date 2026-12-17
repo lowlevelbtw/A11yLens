@@ -1,0 +1,82 @@
+name: Experimental axe-core contrast comparison
+# Investigation only; do not merge as product CI.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/axe-5341-investigation.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run isolated reduced-fixture comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -p "$RUNNER_TEMP/axe-5341-evidence"
+          cd "$work"
+          npm init -y
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.65.2 axe412@npm:axe-core@4.12.1 axe413@npm:axe-core@4.13.0 axe414@npm:axe-core@4.14.1
+          ./node_modules/.bin/playwright install chromium --only-shell
+          cp package-lock.json "$RUNNER_TEMP/axe-5341-evidence/"
+          node <<'NODE' | tee "$RUNNER_TEMP/axe-5341-evidence/results.json"
+          const { chromium } = require('playwright');
+          const versions = ['axe412', 'axe413', 'axe414'];
+          const fixtures = [
+            { id: 'control-low', html: '<p id="target">Low contrast text</p>' },
+            { id: 'control-high', html: '<p id="target" style="color:#111">High contrast text</p>' },
+            ...[false,true].flatMap(disabled => [false,true].map(stacking => ({
+              id: `hint-${disabled ? 'disabled' : 'enabled'}-${stacking ? 'stack' : 'normal'}`,
+              html: `<div style="${stacking ? 'position:relative;z-index:0' : ''}"><label for="field">Field</label><input id="field" aria-describedby="target" ${disabled ? 'disabled' : ''}><p id="target">Hint text</p></div>`
+            })))
+          ];
+          (async () => {
+            const browser = await chromium.launch();
+            const results = [];
+            const failures = [];
+            try {
+              for (const pkg of versions) {
+                for (const fixture of fixtures) {
+                  const page = await browser.newPage();
+                  try {
+                    await page.setContent('<!doctype html><html lang="en"><head><title>Contrast experiment</title><style>body{background:#fff;color:#111;font:16px Arial}#target{color:#a8a9a9;background:#fff}</style></head><body>'+fixture.html+'</body></html>');
+                    await page.addScriptTag({ content: require(pkg).source });
+                    const result = await page.evaluate(async () => {
+                      const axe = window.axe;
+                      const r = await axe.run(document, {runOnly:{type:'rule',values:['color-contrast']}});
+                      const target = document.querySelector('#target');
+                      return {
+                        version: axe.version,
+                        computedColor: getComputedStyle(target).color,
+                        computedBackground: getComputedStyle(target).backgroundColor,
+                        findings: Object.fromEntries(['violations','incomplete','passes','inapplicable'].map(k=>[k,r[k].flatMap(rule=>rule.nodes.map(n=>({target:n.target,summary:n.failureSummary ?? null})))]))
+                      };
+                    });
+                    const matches = result.findings.violations.some(n=>n.target.flat(Infinity).includes('#target'));
+                    const incomplete = result.findings.incomplete.some(n=>n.target.flat(Infinity).includes('#target'));
+                    if (fixture.id === 'control-low' && !matches) failures.push(pkg+': low contrast control not detected');
+                    if (fixture.id === 'control-high' && (matches || incomplete)) failures.push(pkg+': high contrast control flagged or indeterminate');
+                    results.push({package:pkg,fixture:fixture.id, ...result});
+                  } finally { await page.close(); }
+                }
+              }
+              console.log(JSON.stringify({scope:'Reduced synthetic HTML; not the reporter Angular app; not a root cause or fix',node:process.version,browser:browser.version(),results,controlFailures:failures},null,2));
+              if (failures.length) process.exitCode=1;
+            } finally { await browser.close(); }
+          })().catch(err=>{console.error(err);process.exitCode=1;});
+          NODE
+      - name: Save investigation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: axe-5341-reduced-fixture-evidence
+          path: ${{ runner.temp }}/axe-5341-evidence/
+          if-no-files-found: warn
+          retention-days: 14
