@@ -150,7 +150,7 @@ Baseline updates require explicit `--force` when a baseline already exists. Do n
 | `1` | Blocking violations or regressions. |
 | `2` | Configuration, browser, scan or output error. |
 
-An exit code of 0 is not proof of accessibility. Review-only results require human attention.
+An exit code of 0 is not proof of accessibility. A scan with incomplete findings reports REVIEW unless a blocking issue takes precedence. Review those findings manually.
 
 ## Configuration and CLI
 

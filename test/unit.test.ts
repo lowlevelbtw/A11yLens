@@ -1433,6 +1433,40 @@ test('unit: evaluateGateStatus and HTML report gate pill stay aligned across CLE
   assert.equal(blockedDecision.status, 'BLOCKED');
   const blockedHtml = renderHtmlReport(reportWithMinor, undefined, ['minor']);
   assert.match(blockedHtml, /GATE: BLOCKED/);
+
+  const pageWithIncomplete = normalizePageResult(
+    { id: 'home', path: '/index.html' },
+    {
+      violations: [],
+      incomplete: [{
+        id: 'color-contrast',
+        impact: 'serious',
+        description: 'Check contrast',
+        help: 'Review contrast',
+        helpUrl: '',
+        nodes: [{ target: ['#topmost-text'] }]
+      }],
+      passes: [],
+      inapplicable: [],
+    }
+  );
+  const reportWithIncomplete = { ...reportWithMinor, pages: [pageWithIncomplete] };
+  const reviewDecision = evaluateGateStatus(reportWithIncomplete, ['serious']);
+  assert.equal(reviewDecision.exitCode, 0);
+  assert.equal(reviewDecision.status, 'REVIEW');
+  assert.match(reviewDecision.reason, /1 incomplete node/);
+  assert.match(renderHtmlReport(reportWithIncomplete, undefined, ['serious']), /GATE: REVIEW/);
+
+  const baseline = createBaselineFromReport({
+    ...reportWithIncomplete,
+    pages: [normalizePageResult({ id: 'home', path: '/index.html' }, { violations: [], incomplete: [], passes: [], inapplicable: [] })],
+  });
+  const noRegression = compareAgainstBaseline(baseline, reportWithIncomplete.pages, ['serious']);
+  assert.equal(noRegression.summary.indeterminateCount, 0);
+  assert.equal(evaluateGateStatus(reportWithIncomplete, ['serious'], noRegression).status, 'REVIEW');
+  assert.match(renderHtmlReport(reportWithIncomplete, noRegression, ['serious']), /GATE: REVIEW/);
+  const reportWithBlocker = { ...reportWithMinor, pages: [...reportWithMinor.pages, pageWithIncomplete] };
+  assert.equal(evaluateGateStatus(reportWithBlocker, ['minor']).status, 'BLOCKED');
 });
 
 test('unit: config rejects output path collisions and parent/child overlaps', () => {
