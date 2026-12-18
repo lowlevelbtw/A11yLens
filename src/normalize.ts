@@ -223,6 +223,8 @@ export function evaluateGateStatus(
   failOnImpact: readonly ImpactLevel[] = ['critical', 'serious'],
   diff?: BaselineComparison
 ): GateDecision {
+  const reviewFindingCount = report.pages.reduce((sum, page) => sum + page.incompleteNodeCount, 0);
+  const incompleteNote = `${reviewFindingCount} incomplete node(s) require manual review`;
   if (diff) {
     const missingWithViolations = diff.missingBaselinePages.filter((p) => p.baselineViolationCount > 0).length;
     if (diff.summary.failCount > 0 || missingWithViolations > 0) {
@@ -234,17 +236,19 @@ export function evaluateGateStatus(
       };
     }
     if (
+      reviewFindingCount > 0 ||
       diff.scopeChanged ||
       diff.summary.indeterminateCount > 0 ||
       diff.summary.missingBaselinePageCount > 0 ||
       diff.summary.pathChangedPageCount > 0
     ) {
       const scopeNote = diff.scopeChanged ? ', scan scope changed' : '';
+      const reviewNote = reviewFindingCount > 0 ? `, ${incompleteNote}` : '';
       return {
         exitCode: 0,
         status: 'REVIEW',
         failingNodeCount: 0,
-        reason: `${diff.summary.indeterminateCount} indeterminate baseline group(s), ${diff.summary.missingBaselinePageCount} unscanned baseline page(s), ${diff.summary.pathChangedPageCount} path-changed page(s)${scopeNote}`,
+        reason: `${diff.summary.indeterminateCount} indeterminate baseline group(s), ${diff.summary.missingBaselinePageCount} unscanned baseline page(s), ${diff.summary.pathChangedPageCount} path-changed page(s)${scopeNote}${reviewNote}`,
       };
     }
     return {
@@ -272,6 +276,9 @@ export function evaluateGateStatus(
       failingNodeCount,
       reason: `${failingNodeCount} violation node(s) matching failOnImpact (${failOnImpact.join(', ')})`,
     };
+  }
+  if (reviewFindingCount > 0) {
+    return { exitCode: 0, status: 'REVIEW', failingNodeCount: 0, reason: incompleteNote };
   }
   return {
     exitCode: 0,
