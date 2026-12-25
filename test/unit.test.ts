@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright';
@@ -19,7 +21,7 @@ import {
   type RawAgentDomData,
 } from '../src/agent.js';
 import { collectWatchIgnorePaths, determineBaselineExitCode, discoverHtmlPages, formatUsage, parseCliArgs, runInit, sanitizeMarkdownTableCell, watchDirectoryRecursive } from '../src/cli.js';
-import { ConfigError, parseConfig, resolveContainedOutputPath, validateOutputPathCollisions, validateLoopbackOrigin, validatePagePath, writeFileAtomic } from '../src/config.js';
+import { ConfigError, loadConfigFile, parseConfig, resolveContainedOutputPath, validateOutputPathCollisions, validateLoopbackOrigin, validatePagePath, writeFileAtomic } from '../src/config.js';
 import { getGuidanceForRule } from '../src/guidance.js';
 import {
   AUTOMATED_ONLY_DISCLAIMER,
@@ -1346,6 +1348,52 @@ test('unit: compareAgainstBaseline marks unevaluated/disabled rules REVIEW_INDET
   assert.equal(diff.groups[0]?.findings[0]?.reason, 'rule-not-evaluated-in-current-scope');
 });
 
+test('unit: empty evaluated rule metadata never resolves an unverified baseline finding', async (t) => {
+  const route = { id: 'home', path: '/index.html' };
+  const rule = {
+    id: 'button-name',
+    impact: 'critical',
+    nodes: [{ target: ['#submit'], impact: 'critical', html: '<button id="submit"></button>' }],
+  };
+  const makeReport = (raw: RawAxeResult): ScanReportOutput => ({
+    schemaVersion: SCHEMA_VERSION,
+    disclaimer: AUTOMATED_ONLY_DISCLAIMER,
+    runtime: { nodeVersion: 'v26', playwrightVersion: '1.65.2', chromiumVersion: 'u', axeCoreVersion: '4.14.1' },
+    pages: [normalizePageResult(route, raw)],
+  });
+  const empty = { violations: [], incomplete: [], passes: [] };
+  const baseline = createBaselineFromReport(makeReport({ ...empty, violations: [rule] }));
+  const cases = [
+    { name: 'all result arrays empty', raw: { ...empty, inapplicable: [] }, ids: [], signal: 'REVIEW_INDETERMINATE', resolved: 0, gate: 'REVIEW' },
+    { name: 'optional inapplicable omitted', raw: empty, ids: [], signal: 'REVIEW_INDETERMINATE', resolved: 0, gate: 'REVIEW' },
+    { name: 'baseline rule passed', raw: { ...empty, passes: [{ id: rule.id }] }, ids: [rule.id], signal: 'PASS_NO_REGRESSION', resolved: 1, gate: 'CLEAR' },
+    { name: 'baseline rule inapplicable', raw: { ...empty, inapplicable: [{ id: rule.id, nodes: [] }] }, ids: [rule.id], signal: 'PASS_NO_REGRESSION', resolved: 1, gate: 'CLEAR' },
+    { name: 'other rule passed', raw: { ...empty, passes: [{ id: 'link-name' }] }, ids: ['link-name'], signal: 'REVIEW_INDETERMINATE', resolved: 0, gate: 'REVIEW' },
+    { name: 'baseline violation persists', raw: { ...empty, violations: [rule] }, ids: [rule.id], signal: 'PASS_NO_REGRESSION', resolved: 0, gate: 'CLEAR' },
+    { name: 'baseline node incomplete', raw: { ...empty, incomplete: [rule] }, ids: [rule.id], signal: 'REVIEW_INDETERMINATE', resolved: 0, gate: 'REVIEW' },
+    { name: 'different new critical violation', raw: { ...empty, violations: [{ ...rule, nodes: [{ target: ['#other'], impact: 'critical', html: '<div id="other"></div>' }] }] }, ids: [rule.id], signal: 'FAIL_REGRESSION', resolved: 1, gate: 'BLOCKED' },
+  ];
+  for (const row of cases) {
+    await t.test(row.name, () => {
+      const report = makeReport(row.raw);
+      const diff = compareAgainstBaseline(baseline, report.pages, ['critical', 'serious']);
+      assert.equal(diff.groups[0]?.ciSignal, row.signal);
+      assert.equal(diff.groups[0]?.confidentResolvedCount, row.resolved);
+      assert.equal(evaluateGateStatus(report, ['critical', 'serious'], diff).status, row.gate);
+      assert.deepEqual(report.pages[0]?.evaluatedRuleIds, row.ids);
+      const parsed = JSON.parse(serializeReport(report, diff)) as ScanReportOutput;
+      assert.deepEqual(parsed.pages[0]?.evaluatedRuleIds, row.ids);
+    });
+  }
+  await t.test('legacy normalized page without metadata retains interpretation', () => {
+    const report = makeReport(empty);
+    delete report.pages[0]!.evaluatedRuleIds;
+    const diff = compareAgainstBaseline(baseline, report.pages, ['critical', 'serious']);
+    assert.equal(diff.groups[0]?.confidentResolvedCount, 1);
+    assert.equal(diff.groups[0]?.ciSignal, 'PASS_NO_REGRESSION');
+  });
+});
+
 test('unit: validateBaselineDocument rejects unknown algorithmVersion, duplicate IDs, and count mismatches', () => {
   assert.throws(
     () =>
@@ -1500,6 +1548,85 @@ test('unit: config rejects output path collisions and parent/child overlaps', ()
       ),
     ConfigError
   );
+});
+
+test('unit: file config rejects manifest collisions for each output path and normalized aliases', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'a11ylens-config-collision-'));
+  try {
+    const manifest = join(dir, '.a11ylens.json');
+    const valid = { configVersion: 1, dir: './fixtures', pages: [{ id: 'home', path: '/index.html' }] };
+    for (const field of ['baselinePath', 'reportJsonPath', 'reportHtmlPath', 'reportSarifPath']) {
+      for (const path of ['.a11ylens.json', 'nested/../.a11ylens.json']) {
+        const raw = JSON.stringify({ ...valid, [field]: path });
+        await writeFile(manifest, raw);
+        await assert.rejects(() => loadConfigFile(manifest), /Output path collision.*configPath/);
+        assert.equal(await readFile(manifest, 'utf8'), raw);
+      }
+    }
+    await writeFile(manifest, JSON.stringify(valid));
+    const cfg = await loadConfigFile(manifest);
+    assert.equal(cfg.reportJsonPath, join(dir, 'a11ylens-report', 'report.json'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('unit: file config rejects output aliasing the symlinked manifest target', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'a11ylens-config-symlink-'));
+  try {
+    const manifest = join(dir, 'real-config.json');
+    const link = join(dir, '.a11ylens.json');
+    const raw = JSON.stringify({ configVersion: 1, dir: './fixtures', pages: [{ id: 'home', path: '/index.html' }], reportJsonPath: 'real-config.json' });
+    await writeFile(manifest, raw);
+    await symlink(manifest, link, 'file');
+    await assert.rejects(() => loadConfigFile(link), /Output path collision.*configPath/);
+    assert.equal(await readFile(manifest, 'utf8'), raw);
+    const valid = { configVersion: 1, dir: './fixtures', pages: [{ id: 'home', path: '/index.html' }] };
+    await writeFile(manifest, JSON.stringify(valid));
+    assert.equal((await loadConfigFile(link)).reportJsonPath, join(dir, 'a11ylens-report', 'report.json'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('unit: CLI validates manifest collisions after --sarif and --screenshots overrides and keeps init working', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'a11ylens-cli-config-collision-'));
+  try {
+    const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+    const valid = { configVersion: 1, dir: './missing-site', pages: [{ id: 'home', path: '/index.html' }] };
+    const raw = JSON.stringify(valid);
+    const manifest = join(dir, '.a11ylens.json');
+    await writeFile(manifest, raw);
+    const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
+    for (const path of ['.a11ylens.json', 'nested/../.a11ylens.json']) {
+      const result = run('scan', '--config', manifest, '--sarif', path);
+      assert.equal(result.status, 2, result.stderr);
+      assert.match(result.stderr, /\[CONFIG_ERROR\].*Output path collision.*configPath/);
+      assert.equal(await readFile(manifest, 'utf8'), raw);
+    }
+    const linkedManifest = join(dir, 'linked-config.json');
+    await symlink(manifest, linkedManifest, 'file');
+    const viaSymlink = run('scan', '--config', linkedManifest, '--sarif', '.a11ylens.json');
+    assert.equal(viaSymlink.status, 2, viaSymlink.stderr);
+    assert.match(viaSymlink.stderr, /\[CONFIG_ERROR\].*Output path collision.*configPath/);
+    assert.equal(await readFile(manifest, 'utf8'), raw);
+    const screenshotManifest = join(dir, 'screenshots');
+    await writeFile(screenshotManifest, JSON.stringify({ ...valid, reportHtmlPath: 'report.html' }));
+    const shots = run('scan', '--config', screenshotManifest, '--screenshots');
+    assert.equal(shots.status, 2, shots.stderr);
+    assert.match(shots.stderr, /\[CONFIG_ERROR\].*Output path collision.*configPath/);
+    const safe = run('scan', '--config', manifest, '--sarif', 'valid.sarif');
+    assert.equal(safe.status, 2, safe.stderr);
+    assert.match(safe.stderr, /Static directory.*does not exist/);
+    const init = run('init', '--config', 'new.json');
+    assert.equal(init.status, 0, init.stderr);
+    assert.equal((await loadConfigFile(join(dir, 'new.json'))).configVersion, 1);
+    const initAgain = run('init', '--config', 'new.json');
+    assert.equal(initAgain.status, 2, initAgain.stderr);
+    assert.match(initAgain.stderr, /Refusing to overwrite/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('unit: discoverHtmlPages produces collision-safe IDs and throws ConfigError when limit is exceeded', async () => {
