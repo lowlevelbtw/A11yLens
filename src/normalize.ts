@@ -201,7 +201,7 @@ export function normalizePageResult(
     violations,
     incomplete,
     inapplicable,
-    ...(evaluatedRuleIds.length > 0 ? { evaluatedRuleIds } : {}),
+    evaluatedRuleIds,
     ...(raw.agentReadiness ? { agentReadiness: raw.agentReadiness } : {}),
   };
 }
