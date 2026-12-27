@@ -1,6 +1,6 @@
 import type { AgentActionSample, AgentIssue, AgentPillar, AgentReadinessSnapshot, PillarStatus } from './agent.js';
 import type { BaselineComparison } from './baseline.js';
-import type { ImpactLevel } from './config.js';
+import type { ColorScheme, ImpactLevel, ViewportSize } from './config.js';
 
 export type { AgentActionSample, AgentIssue, AgentPillar, AgentReadinessSnapshot, PillarStatus };
 
@@ -58,10 +58,16 @@ export interface BlockedResourceSummary {
   count: number;
 }
 
+export interface PageScanContext {
+  viewport: ViewportSize;
+  colorScheme: ColorScheme;
+}
+
 export interface PageScanRecord {
   pageId: string;
   path: string;
   label?: string;
+  scanContext?: PageScanContext;
   status: 'ok';
   violationNodeCount: number;
   incompleteNodeCount: number;
@@ -240,15 +246,17 @@ export function evaluateGateStatus(
       diff.scopeChanged ||
       diff.summary.indeterminateCount > 0 ||
       diff.summary.missingBaselinePageCount > 0 ||
-      diff.summary.pathChangedPageCount > 0
+      diff.summary.pathChangedPageCount > 0 ||
+      (diff.summary.contextChangedPageCount ?? 0) > 0
     ) {
       const scopeNote = diff.scopeChanged ? ', scan scope changed' : '';
       const reviewNote = reviewFindingCount > 0 ? `, ${incompleteNote}` : '';
+      const contextNote = diff.summary.contextChangedPageCount ? `, ${diff.summary.contextChangedPageCount} page(s) with changed or unknown viewport/color scheme` : '';
       return {
         exitCode: 0,
         status: 'REVIEW',
         failingNodeCount: 0,
-        reason: `${diff.summary.indeterminateCount} indeterminate baseline group(s), ${diff.summary.missingBaselinePageCount} unscanned baseline page(s), ${diff.summary.pathChangedPageCount} path-changed page(s)${scopeNote}${reviewNote}`,
+        reason: `${diff.summary.indeterminateCount} indeterminate baseline group(s), ${diff.summary.missingBaselinePageCount} unscanned baseline page(s), ${diff.summary.pathChangedPageCount} path-changed page(s)${scopeNote}${contextNote}${reviewNote}`,
       };
     }
     return {

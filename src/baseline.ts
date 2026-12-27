@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { writeFileAtomic, type ImpactLevel } from './config.js';
-import type { NormalizedNode, PageScanRecord, ScanReportOutput, ScanScopeSummary } from './normalize.js';
+import type { NormalizedNode, PageScanContext, PageScanRecord, ScanReportOutput, ScanScopeSummary } from './normalize.js';
 
 export const BASELINE_SCHEMA_VERSION = '1.0.0';
 export const MATCHER_ALGORITHM_VERSION = 'hybrid-v1';
@@ -36,6 +36,7 @@ export interface BaselineRuleEntry {
 export interface BaselinePageEntry {
   pageId: string;
   path: string;
+  scanContext?: PageScanContext;
   rules: BaselineRuleEntry[];
 }
 
@@ -89,12 +90,20 @@ export interface PathChangedBaselinePage {
   status: 'path-changed';
 }
 
+export interface ContextChangedBaselinePage {
+  pageId: string;
+  baselineContext: PageScanContext | null;
+  currentContext: PageScanContext | null;
+  status: 'context-changed' | 'context-unknown';
+}
+
 export interface BaselineComparison {
   algorithmVersion: string;
   scopeChanged: boolean;
   groups: RuleDiffGroup[];
   missingBaselinePages: MissingBaselinePage[];
   pathChangedPages: PathChangedBaselinePage[];
+  contextChangedPages?: ContextChangedBaselinePage[];
   summary: {
     failCount: number;
     warnCount: number;
@@ -102,6 +111,7 @@ export interface BaselineComparison {
     passCount: number;
     missingBaselinePageCount: number;
     pathChangedPageCount: number;
+    contextChangedPageCount?: number;
   };
 }
 
@@ -197,6 +207,7 @@ export function createBaselineFromReport(report: ScanReportOutput): BaselineDocu
     .map((page) => ({
       pageId: page.pageId,
       path: page.path,
+      ...(page.scanContext ? { scanContext: { viewport: { ...page.scanContext.viewport }, colorScheme: page.scanContext.colorScheme } } : {}),
       rules: [...page.violations]
         .sort((a, b) => a.ruleId.localeCompare(b.ruleId))
         .map((rule) => ({
@@ -251,6 +262,16 @@ export function validateBaselineDocument(parsed: unknown, sourceLabel = 'baselin
   for (const page of doc.pages) {
     if (!page || typeof page.pageId !== 'string' || page.pageId.trim() === '' || typeof page.path !== 'string' || !Array.isArray(page.rules)) {
       throw new TypeError(`Invalid page entry in ${sourceLabel}.`);
+    }
+    if (page.scanContext !== undefined) {
+      const context = page.scanContext;
+      if (!context || typeof context !== 'object' || Array.isArray(context) ||
+          !context.viewport || typeof context.viewport !== 'object' || Array.isArray(context.viewport) ||
+          !Number.isInteger(context.viewport.width) || context.viewport.width < 320 || context.viewport.width > 3840 ||
+          !Number.isInteger(context.viewport.height) || context.viewport.height < 240 || context.viewport.height > 2160 ||
+          (context.colorScheme !== 'light' && context.colorScheme !== 'dark')) {
+        throw new TypeError(`Invalid scanContext in ${sourceLabel} for page "${page.pageId}".`);
+      }
     }
     if (seenPages.has(page.pageId)) {
       throw new TypeError(`Duplicate pageId "${page.pageId}" in ${sourceLabel}.`);
@@ -528,6 +549,12 @@ function scopesDiffer(a?: ScanScopeSummary, b?: ScanScopeSummary): boolean {
   return norm(a) !== norm(b);
 }
 
+function pageContextsDiffer(a?: PageScanContext, b?: PageScanContext): boolean {
+  if (!a || !b) return a !== b;
+  return a.viewport.width !== b.viewport.width || a.viewport.height !== b.viewport.height ||
+    a.colorScheme !== b.colorScheme;
+}
+
 export function compareAgainstBaseline(
   baseline: BaselineDocument,
   currentPages: readonly PageScanRecord[],
@@ -542,6 +569,7 @@ export function compareAgainstBaseline(
   const currByPage = new Map<string, Map<string, Array<BaselineNodeFingerprint & { target: string[] }>>>();
   const incompleteByPage = new Map<string, Map<string, BaselineNodeFingerprint[]>>();
   const currPathByPage = new Map<string, string>();
+  const currContextByPage = new Map<string, PageScanContext | undefined>();
   const evaluatedByPage = new Map<string, Set<string> | null>();
   for (const page of currentPages) {
     const rules = new Map<string, Array<BaselineNodeFingerprint & { target: string[] }>>();
@@ -561,6 +589,7 @@ export function compareAgainstBaseline(
     currByPage.set(page.pageId, rules);
     incompleteByPage.set(page.pageId, incRules);
     currPathByPage.set(page.pageId, page.path);
+    currContextByPage.set(page.pageId, page.scanContext);
     evaluatedByPage.set(page.pageId, page.evaluatedRuleIds ? new Set(page.evaluatedRuleIds) : null);
   }
   const disabledSet = new Set(currentScope?.disableRules ?? []);
@@ -583,6 +612,7 @@ export function compareAgainstBaseline(
 
   const scannedPageIds = [...currByPage.keys()].sort();
   const pathChangedPages: PathChangedBaselinePage[] = [];
+  const contextChangedPages: ContextChangedBaselinePage[] = [];
   const groups: RuleDiffGroup[] = [];
 
   for (const pageId of scannedPageIds) {
@@ -608,24 +638,38 @@ export function compareAgainstBaseline(
       });
     }
 
+    const currentContext = currContextByPage.get(pageId);
+    const pageContextChanged = Boolean(basePage && pageContextsDiffer(basePage.scanContext, currentContext));
+    const knownContextChanged = pageContextChanged && Boolean(basePage?.scanContext && currentContext);
+    const contextUnknown = pageContextChanged && !knownContextChanged;
+    if (pageContextChanged && basePage) {
+      contextChangedPages.push({
+        pageId,
+        baselineContext: basePage.scanContext ?? null,
+        currentContext: currentContext ?? null,
+        status: basePage.scanContext && currentContext ? 'context-changed' : 'context-unknown',
+      });
+    }
+
     const evaluatedSet = evaluatedByPage.get(pageId) ?? null;
     for (const ruleId of ruleIds) {
       const baseNodes = baseRules.get(ruleId) ?? [];
       const currNodes = currRules.get(ruleId) ?? [];
 
-      if (pagePathChanged) {
+      if (pagePathChanged || knownContextChanged) {
+        const driftReason = pagePathChanged ? 'baseline-page-path-changed' : 'baseline-page-context-changed';
         const driftedFindings: DiffFinding[] = [
           ...baseNodes.map((n) => ({
             status: 'ambiguous' as const,
             target: null,
             impact: n.impact,
-            reason: 'baseline-page-path-changed',
+            reason: driftReason,
           })),
           ...currNodes.map((n) => ({
             status: 'ambiguous' as const,
             target: n.target,
             impact: n.impact,
-            reason: 'baseline-page-path-changed',
+            reason: driftReason,
           })),
         ];
         const currHighest =
@@ -682,7 +726,21 @@ export function compareAgainstBaseline(
       }
 
       const incNodes = incompleteByPage.get(pageId)?.get(ruleId) ?? [];
-      groups.push(compareRuleGroup(pageId, ruleId, baseNodes, currNodes, failOnImpact, contextScopeChanged, incNodes));
+      const group = compareRuleGroup(pageId, ruleId, baseNodes, currNodes, failOnImpact, contextScopeChanged, incNodes);
+      // Legacy baselines have no comparable viewport/color metadata. Preserve
+      // their existing positive regression signals (never lower a CI failure),
+      // but do not confidently claim a resolution under an unknown context.
+      if (contextUnknown && group.confidentResolvedCount > 0) {
+        group.findings = group.findings.map((finding) =>
+          finding.status === 'resolved'
+            ? { ...finding, status: 'ambiguous', reason: 'baseline-page-context-unknown' }
+            : finding
+        );
+        group.ambiguousCount += group.confidentResolvedCount;
+        group.confidentResolvedCount = 0;
+        if (group.ciSignal === 'PASS_NO_REGRESSION') group.ciSignal = 'REVIEW_INDETERMINATE';
+      }
+      groups.push(group);
     }
   }
 
@@ -692,6 +750,7 @@ export function compareAgainstBaseline(
     groups,
     missingBaselinePages,
     pathChangedPages,
+    ...(contextChangedPages.length > 0 ? { contextChangedPages } : {}),
     summary: {
       failCount: groups.filter((g) => g.ciSignal === 'FAIL_REGRESSION').length,
       warnCount: groups.filter((g) => g.ciSignal === 'WARN_REGRESSION_BELOW_THRESHOLD').length,
@@ -699,6 +758,7 @@ export function compareAgainstBaseline(
       passCount: groups.filter((g) => g.ciSignal === 'PASS_NO_REGRESSION').length,
       missingBaselinePageCount: missingBaselinePages.length,
       pathChangedPageCount: pathChangedPages.length,
+      ...(contextChangedPages.length > 0 ? { contextChangedPageCount: contextChangedPages.length } : {}),
     },
   };
 }

@@ -686,7 +686,7 @@ async function main(): Promise<number> {
   if (!parsedArgs.jsonStdout) {
     if (diff) {
       console.log(
-        `  ${badge}  Baseline diff: ${diff.summary.failCount} fail, ${diff.summary.warnCount} below-threshold, ${diff.summary.indeterminateCount} indeterminate, ${diff.summary.missingBaselinePageCount} not-scanned`
+        `  ${badge}  Baseline diff: ${diff.summary.failCount} fail, ${diff.summary.warnCount} below-threshold, ${diff.summary.indeterminateCount} indeterminate, ${diff.summary.missingBaselinePageCount} not-scanned${diff.summary.contextChangedPageCount ? `, ${diff.summary.contextChangedPageCount} changed/unknown viewport or color scheme` : ''}`
       );
     } else {
       console.log(`  ${badge}  ${gate.reason}.`);
