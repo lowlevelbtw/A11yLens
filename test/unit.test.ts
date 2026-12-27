@@ -3236,3 +3236,70 @@ test('unit: loop regression LOOP-17 treats late Fetch.failRequest and Fetch.cont
   });
   assert.equal(okResult.pages[0]?.status, 'ok', 'expected teardown cancellation must not fail a completed scan');
 });
+
+test('unit: baseline viewport/color context is retained and compared per page', () => {
+  const small = { viewport: { width: 375, height: 812 }, colorScheme: 'light' as const };
+  const large = { viewport: { width: 1280, height: 800 }, colorScheme: 'light' as const };
+  const raw = {
+    violations: [{ id: 'button-name', impact: 'critical', nodes: [{ target: ['#mobile'], html: '<button id="mobile"></button>' }] }],
+    incomplete: [], passes: [], inapplicable: [],
+  };
+  const clear = { violations: [], incomplete: [], passes: [{ id: 'button-name', nodes: [] }], inapplicable: [] };
+  const mobilePage = { ...normalizePageResult({ id: 'mobile', path: '/' }, raw), scanContext: small };
+  const steadyPage = { ...normalizePageResult({ id: 'steady', path: '/' }, clear), scanContext: small };
+  const report: ScanReportOutput = {
+    schemaVersion: SCHEMA_VERSION, disclaimer: AUTOMATED_ONLY_DISCLAIMER,
+    runtime: { nodeVersion: 'test', playwrightVersion: 'test', chromiumVersion: 'test', axeCoreVersion: 'test' },
+    pages: [mobilePage, steadyPage],
+  };
+  const baseline = validateBaselineDocument(JSON.parse(JSON.stringify(createBaselineFromReport(report))));
+  assert.deepEqual(baseline.pages.map((page) => page.scanContext), [small, small]);
+  const hiddenPage = { ...normalizePageResult({ id: 'mobile', path: '/' }, clear), scanContext: large };
+  const sameContextPage = { ...hiddenPage, scanContext: small };
+  const same = compareAgainstBaseline(baseline, [sameContextPage, steadyPage]);
+  assert.equal(same.groups[0]?.confidentResolvedCount, 1);
+  assert.equal(same.groups[0]?.ciSignal, 'PASS_NO_REGRESSION');
+  assert.equal(same.contextChangedPages, undefined);
+  const drift = compareAgainstBaseline(baseline, [hiddenPage, steadyPage]);
+  assert.equal(drift.groups[0]?.confidentResolvedCount, 0);
+  assert.equal(drift.groups[0]?.ciSignal, 'REVIEW_INDETERMINATE');
+  assert.equal(drift.groups[0]?.findings[0]?.reason, 'baseline-page-context-changed');
+  assert.deepEqual(drift.contextChangedPages?.map((p) => p.pageId), ['mobile']);
+  assert.equal(evaluateGateStatus({ ...report, pages: [hiddenPage, steadyPage] }, ['critical'], drift).status, 'REVIEW');
+  assert.match(renderHtmlReport({ ...report, pages: [hiddenPage, steadyPage] }, drift), /375×812, light.*1280×800, light/s);
+
+  const newSteady = { ...normalizePageResult({ id: 'steady', path: '/' }, raw), scanContext: small };
+  const mixed = compareAgainstBaseline(baseline, [hiddenPage, newSteady]);
+  assert.equal(mixed.groups.find((g) => g.pageId === 'steady')?.ciSignal, 'FAIL_REGRESSION');
+  assert.equal(evaluateGateStatus({ ...report, pages: [hiddenPage, newSteady] }, ['critical'], mixed).status, 'BLOCKED');
+
+  const legacy = validateBaselineDocument({ ...baseline, pages: baseline.pages.map(({ scanContext: _, ...page }) => page) });
+  const legacyDiff = compareAgainstBaseline(legacy, [hiddenPage, steadyPage]);
+  assert.equal(legacyDiff.contextChangedPages?.length, 2);
+  assert.equal(legacyDiff.contextChangedPages?.[0]?.status, 'context-unknown');
+  assert.equal(legacyDiff.groups[0]?.confidentResolvedCount, 0);
+  assert.equal(legacyDiff.groups[0]?.findings[0]?.reason, 'baseline-page-context-unknown');
+
+  const legacyRegression = compareAgainstBaseline(legacy, [hiddenPage, newSteady]);
+  assert.equal(legacyRegression.groups.find((g) => g.pageId === 'steady')?.ciSignal, 'FAIL_REGRESSION');
+  assert.equal(evaluateGateStatus({ ...report, pages: [hiddenPage, newSteady] }, ['critical'], legacyRegression).status, 'BLOCKED');
+
+  // A context change is still review-only when no baseline or current findings exist.
+  const emptyBase = createBaselineFromReport({ ...report, pages: [steadyPage] });
+  const darkPage = { ...steadyPage, scanContext: { ...small, colorScheme: 'dark' as const } };
+  const emptyDrift = compareAgainstBaseline(emptyBase, [darkPage]);
+  assert.equal(emptyDrift.groups.length, 0);
+  assert.equal(evaluateGateStatus({ ...report, pages: [darkPage] }, ['critical'], emptyDrift).status, 'REVIEW');
+});
+
+test('unit: baseline validates optional viewport/color scan context', () => {
+  const page = { pageId: 'p', path: '/', rules: [] };
+  const base = { schemaVersion: '1.0.0', algorithmVersion: 'hybrid-v1', pages: [page] };
+  assert.equal(validateBaselineDocument(base).pages[0]?.scanContext, undefined);
+  const valid = { viewport: { width: 1280, height: 720 }, colorScheme: 'light' };
+  assert.deepEqual(validateBaselineDocument({ ...base, pages: [{ ...page, scanContext: valid }] }).pages[0]?.scanContext, valid);
+  for (const invalid of [null, {}, { ...valid, viewport: null }, { ...valid, viewport: { width: '1280', height: 720 } },
+    { ...valid, viewport: { width: 319, height: 720 } }, { ...valid, viewport: { width: 1280, height: 2161 } }, { ...valid, colorScheme: 'auto' }]) {
+    assert.throws(() => validateBaselineDocument({ ...base, pages: [{ ...page, scanContext: invalid }] }), /Invalid scanContext/);
+  }
+});

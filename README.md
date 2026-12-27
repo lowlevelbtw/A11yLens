@@ -140,7 +140,7 @@ node dist/src/cli.js baseline
 npm run scan
 ```
 
-The baseline records known findings. Subsequent scans detect new violations and severity escalations. Incomplete findings and changes to scan scope are handled conservatively rather than silently counted as fixes.
+The baseline records known findings. Subsequent scans detect new violations and severity escalations. Incomplete findings and changes to scan scope are handled conservatively rather than silently counted as fixes. Each new baseline also records the effective viewport and color scheme for each page. A changed or unknown context prevents findings from being counted as resolved and requires REVIEW unless a blocking regression takes precedence. Legacy baselines without this metadata remain readable and retain their existing regression failure checks. Review and explicitly regenerate with `baseline --force` only when the intended context is confirmed.
 
 Baseline updates require explicit `--force` when a baseline already exists. Do not regenerate baselines automatically in pull-request CI.
 

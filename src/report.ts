@@ -215,9 +215,21 @@ function renderBaselineSection(diff: BaselineComparison): string {
         </div>`
       : '';
 
+  const contextChanges = diff.contextChangedPages ?? [];
+  const formatContext = (context: NonNullable<BaselineComparison['contextChangedPages']>[number]['baselineContext']): string =>
+    context ? `${context.viewport.width}×${context.viewport.height}, ${context.colorScheme}` : 'unknown';
+  const contextChangedHtml = contextChanges.length > 0
+    ? `<div class="warning" role="status">
+        <strong>Baseline viewport or color scheme changed or is unknown (${contextChanges.length}):</strong> Resolutions cannot be confirmed. Known different contexts are not compared automatically; legacy baselines retain their existing regression checks. Review the findings and regenerate the baseline explicitly when the context is intentional.
+        <ul>${contextChanges.map((p) =>
+          `<li><code>${escapeHtml(p.pageId)}</code>: ${escapeHtml(formatContext(p.baselineContext))} &rarr; ${escapeHtml(formatContext(p.currentContext))}</li>`
+        ).join('')}</ul>
+      </div>`
+    : '';
+
   const emptyRowMessage =
-    diff.scopeChanged || diff.pathChangedPages.length > 0 || diff.missingBaselinePages.length > 0
-      ? 'No rule-level diffs on scanned pages (see scope/route warnings above).'
+    diff.scopeChanged || diff.pathChangedPages.length > 0 || contextChanges.length > 0 || diff.missingBaselinePages.length > 0
+      ? 'No rule-level diffs on scanned pages (see scope/route/context warnings above).'
       : 'No baseline differences on scanned pages.';
 
   return `<section class="panel" aria-labelledby="baseline-heading">
@@ -234,6 +246,7 @@ function renderBaselineSection(diff: BaselineComparison): string {
     </p>
     ${scopeChangedHtml}
     ${pathChangedHtml}
+    ${contextChangedHtml}
     ${missingHtml}
     <div class="table-wrap">
       <table>

@@ -1047,14 +1047,15 @@ export async function runScan(
 
         try {
           let page: Page;
+          // Explicitly retain the Playwright defaults when no override is supplied.
+          const activeViewport = target.viewport ?? config.viewport ?? { width: 1280, height: 720 };
+          const activeColorScheme = target.colorScheme ?? config.colorScheme ?? 'light';
           try {
-            const activeViewport = target.viewport ?? config.viewport;
-            const activeColorScheme = target.colorScheme ?? config.colorScheme;
             context = await activeBrowser.newContext({
               serviceWorkers: 'block',
               reducedMotion: 'reduce',
-              ...(activeViewport ? { viewport: activeViewport } : {}),
-              ...(activeColorScheme ? { colorScheme: activeColorScheme } : {}),
+              viewport: activeViewport,
+              colorScheme: activeColorScheme,
             });
             activeContexts.add(context);
             const recordBlocked = (blockedOrigin: string, resourceType: string): void => {
@@ -1265,6 +1266,7 @@ export async function runScan(
 
           try {
             const normalized = normalizePageResult(target, rawAxe, [...blockedMap.values()]);
+            normalized.scanContext = { viewport: { ...activeViewport }, colorScheme: activeColorScheme };
             if (config.screenshots && normalized.violationNodeCount > 0 && typeof page.screenshot === 'function') {
               const shotDir = join(dirname(config.reportHtmlPath), 'screenshots');
               const safeSlug = target.id.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || `page-${currentIndex}`;
