@@ -125,10 +125,11 @@ export function isSensitiveStaticPath(canonicalRoot: string, canonicalTarget: st
 export async function resolveSafeStaticFile(
   canonicalRoot: string,
   rawUrlPath: string
-): Promise<{ status: 200; filePath: string } | { status: 400 | 403 | 404 | 413 }> {
+): Promise<{ status: 200; filePath: string } | { status: 308; location: string } | { status: 400 | 403 | 404 | 413 }> {
+  const rawPathname = rawUrlPath.split('?')[0] ?? '/';
   let decodedPath: string;
   try {
-    decodedPath = decodeURIComponent((rawUrlPath.split('?')[0] ?? '/'));
+    decodedPath = decodeURIComponent(rawPathname);
   } catch {
     return { status: 400 };
   }
@@ -164,6 +165,15 @@ export async function resolveSafeStaticFile(
       const indexInfo = await stat(canonicalIndex);
       if (!indexInfo.isFile()) return { status: 403 };
       if (indexInfo.size > MAX_SERVABLE_FILE_BYTES) return { status: 413 };
+      if (!rawPathname.endsWith('/')) {
+        // Redirect only after checking the index. The browser needs the trailing
+        // slash to resolve relative assets against this directory, not its parent.
+        // Keep the Location root-relative, even for a raw request with extra
+        // leading slashes or a literal backslash.
+        const relativePath = rawPathname.replace(/^\/+/, '').replace(/[\\#]/g, encodeURIComponent);
+        const location = (relativePath ? `/${relativePath}/` : '/') + rawUrlPath.slice(rawPathname.length);
+        return { status: 308, location };
+      }
       return { status: 200, filePath: canonicalIndex };
     }
     if (!info.isFile()) return { status: 403 };
@@ -228,6 +238,10 @@ async function startStaticLoopbackServer(rootDirectory: string): Promise<{ serve
       return;
     }
     const resolved = await resolveSafeStaticFile(canonicalRoot, req.url ?? '/');
+    if (resolved.status === 308) {
+      res.writeHead(308, { location: resolved.location }).end();
+      return;
+    }
     if (resolved.status !== 200) {
       const messages = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 413: 'Payload Too Large' } as const;
       res.writeHead(resolved.status).end(messages[resolved.status]);

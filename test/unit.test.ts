@@ -129,6 +129,35 @@ test('unit: isAllowedRequestUrl enforces exact origin match and blocks prefix-sp
   assert.equal(isAllowedRequestUrl('not-a-url', origin), false);
 });
 
+test('unit: static directory indexes redirect safely to slash-terminated local routes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'a11ylens-directory-index-'));
+  try {
+    await mkdir(join(root, 'nested folder'));
+    await mkdir(join(root, 'empty'));
+    await writeFile(join(root, 'index.html'), '<title>Root</title>');
+    const indexPath = join(root, 'nested folder', 'index.html');
+    await writeFile(indexPath, '<title>Nested</title>');
+    const canonicalRoot = await realpath(root);
+    const location = '/nested%20folder/?theme=dark%20mode&next=%2F';
+    for (const route of ['/nested%20folder', '//nested%20folder']) {
+      assert.deepEqual(
+        await resolveSafeStaticFile(canonicalRoot, route + '?theme=dark%20mode&next=%2F'),
+        { status: 308, location }
+      );
+    }
+    for (const route of ['/nested%20folder/', '/nested%20folder/index.html?theme=dark']) {
+      assert.deepEqual(await resolveSafeStaticFile(canonicalRoot, route), {
+        status: 200, filePath: await realpath(indexPath),
+      });
+    }
+    assert.equal((await resolveSafeStaticFile(canonicalRoot, '/?theme=dark')).status, 200);
+    assert.equal((await resolveSafeStaticFile(canonicalRoot, '/empty')).status, 404);
+    assert.equal((await resolveSafeStaticFile(canonicalRoot, '/../outside')).status, 403);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('unit: static server rejects symlinks escaping configured root directory (P2 regression)', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'a11ylens-symlink-'));
   const rootDir = join(parent, 'site');
