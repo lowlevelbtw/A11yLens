@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +55,45 @@ test('integration: real Chromium + axe-core scans local fixtures, builds baselin
     assert.match(html, /image-alt/);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('integration: static directory routes load their own relative CSS and JavaScript', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'a11ylens-directory-route-'));
+  try {
+    const nested = join(root, 'nested folder');
+    await mkdir(nested);
+    const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Example</title>' +
+      '<link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>' +
+      '<body><main><h1>Example</h1><p id="target">Ordinary paragraph</p></main></body></html>';
+    await writeFile(join(root, 'index.html'), html);
+    await writeFile(join(nested, 'index.html'), html);
+    await writeFile(join(root, 'style.css'), 'body { color: #000; background: #fff; }');
+    await writeFile(join(nested, 'style.css'), 'body { color: #000; background: #fff; } body.nested-ready #target { color: #aaa; background: #fff; }');
+    const script = 'document.body.dataset.ready = new URLSearchParams(location.search).get("theme") || "default";';
+    await writeFile(join(root, 'app.js'), script);
+    await writeFile(join(nested, 'app.js'), script + 'document.body.classList.add("nested-ready");');
+    const cfg = parseConfig({
+      configVersion: 1, dir: root, concurrency: 1,
+      pages: [
+        { id: 'root', path: '/', waitForSelector: '[data-ready="default"]' },
+        { id: 'bare', path: '/nested%20folder', waitForSelector: '[data-ready="default"]' },
+        { id: 'slash', path: '/nested%20folder/', waitForSelector: '[data-ready="default"]' },
+        { id: 'query', path: '/nested%20folder?theme=dark%20mode', waitForSelector: '[data-ready="dark mode"]' },
+      ],
+    }, root);
+    const report = await runScan(cfg);
+    const byId = new Map(report.pages.map((p) => [p.pageId, p]));
+    const hasContrastFailure = (id: string): boolean =>
+      byId.get(id)?.violations.some((f) => f.ruleId === 'color-contrast' && f.nodes.some((n) => n.target.includes('#target'))) === true;
+    assert.equal(hasContrastFailure('root'), false, 'Root uses its own high-contrast CSS');
+    for (const id of ['bare', 'slash', 'query']) {
+      assert.equal(hasContrastFailure(id), true, `${id} should load the nested low-contrast stylesheet`);
+      assert.equal(byId.get(id)?.path, cfg.pages.find((p) => p.id === id)?.path);
+      assert.deepEqual(byId.get(id)?.blockedResources, []);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 
