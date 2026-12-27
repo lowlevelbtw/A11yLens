@@ -12,7 +12,7 @@ import {
   writeBaselineFile,
   type BaselineComparison,
 } from './baseline.js';
-import { ConfigError, loadConfigFile, parseConfig, parseViewportString, resolveContainedOutputPath, validateOutputPathCollisions, writeFileAtomic, type A11yLensConfig, type ColorScheme } from './config.js';
+import { ConfigError, loadConfigFile, parseConfig, parseViewportString, resolveContainedOutputPath, validateConfigOutputPaths, writeFileAtomic, type A11yLensConfig, type ColorScheme } from './config.js';
 import { evaluateGateStatus, serializeReport } from './normalize.js';
 import { APP_VERSION } from './version.js';
 import { writeHtmlReport } from './report.js';
@@ -481,18 +481,9 @@ async function main(): Promise<number> {
     }
     if (parsedArgs.sarifPath) {
       const cliSarifPath = resolveContainedOutputPath(parsedArgs.sarifPath, 'reportSarifPath', process.cwd());
-      const allOutputs: Array<[string, string]> = [
-        ['baselinePath', config.baselinePath],
-        ['reportJsonPath', config.reportJsonPath],
-        ['reportHtmlPath', config.reportHtmlPath],
-        ['reportSarifPath', cliSarifPath],
-        ...(config.screenshots === true
-          ? ([['screenshots', resolve(dirname(config.reportHtmlPath), 'screenshots')]] as Array<[string, string]>)
-          : []),
-      ];
-      validateOutputPathCollisions(allOutputs);
       config = { ...config, reportSarifPath: cliSarifPath };
     }
+    validateConfigOutputPaths(config, configPath);
   }
 
   if (parsedArgs.watch) {

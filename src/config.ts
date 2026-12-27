@@ -234,6 +234,20 @@ export function validateOutputPathCollisions(outputEntries: ReadonlyArray<readon
   }
 }
 
+export function validateConfigOutputPaths(config: A11yLensConfig, configPath: string): void {
+  const entries: Array<[string, string]> = [
+    ['configPath', resolve(configPath)],
+    ['baselinePath', config.baselinePath],
+    ['reportJsonPath', config.reportJsonPath],
+    ['reportHtmlPath', config.reportHtmlPath],
+  ];
+  if (config.reportSarifPath) entries.push(['reportSarifPath', config.reportSarifPath]);
+  if (config.screenshots) entries.push(['screenshots', resolve(dirname(config.reportHtmlPath), 'screenshots')]);
+  validateOutputPathCollisions(entries);
+  // The manifest may be read through a symlink or another existing path alias.
+  validateOutputPathCollisions(entries.map(([name, path]) => [name, existsSync(path) ? realpathSync(path) : path]));
+}
+
 export function parseViewportString(raw: string): ViewportSize {
   const m = raw.trim().match(/^(\d+)x(\d+)$/i);
   if (!m) throw new ConfigError(`Invalid viewport "${raw}": expected WIDTHxHEIGHT (e.g. 1280x800).`);
@@ -501,5 +515,7 @@ export async function loadConfigFile(configPath: string): Promise<A11yLensConfig
       `Invalid JSON in "${fullPath}": ${error instanceof Error ? error.message : String(error)}`
     );
   }
-  return parseConfig(parsed, resolve(fullPath, '..'));
+  const config = parseConfig(parsed, dirname(fullPath));
+  validateConfigOutputPaths(config, fullPath);
+  return config;
 }
