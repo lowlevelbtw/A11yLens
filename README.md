@@ -22,14 +22,18 @@
 
 ## Overview
 
-A11yLens is an open-source command-line tool for testing local web interfaces before deployment. It combines automated accessibility checks with DOM-based agent usability analysis and baseline comparison.
+A small frontend change can remove a form label, introduce an ambiguous button name or break the heading structure without anyone noticing in a visual review.
+
+A11yLens helps you find those problems before deployment. It is an open-source command-line tool that scans local web interfaces, produces findings you can inspect, and compares them with a **reviewed baseline** so new issues are easier to spot.
 
 - **Accessibility:** Find issues with [axe-core](https://github.com/dequelabs/axe-core) and review affected elements, impact levels and remediation guidance.
 - **Agent usability:** Identify structural, naming and locator problems that can make interfaces difficult for automated agents to use.
 - **Regression testing:** Compare scans with a reviewed baseline to detect new or worsened findings.
 - **Reporting:** Generate HTML and JSON reports, optional SARIF output and failure screenshots.
 
-Scans run locally using Playwright Chromium. There are no external AI calls or telemetry.
+Scans run locally using Playwright Chromium. No external AI calls or telemetry are used.
+
+A typical use case is a pull request that changes a form. Run the same scan before and after the change, and inspect any new missing-label or ambiguous-control findings before merging. The scan helps you investigate a regression; it does not replace manual accessibility testing.
 
 ## Quick start
 
