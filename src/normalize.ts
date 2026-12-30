@@ -224,6 +224,12 @@ export function serializeReport(report: ScanReportOutput, diff?: BaselineCompari
   return `${JSON.stringify(ordered, null, 2)}\n`;
 }
 
+export function classifyPageFindings(page: Pick<PageScanRecord, 'violationNodeCount' | 'incompleteNodeCount'>): 'violations' | 'review' | 'clear' {
+  if (page.violationNodeCount > 0) return 'violations';
+  if (page.incompleteNodeCount > 0) return 'review';
+  return 'clear';
+}
+
 export function evaluateGateStatus(
   report: ScanReportOutput,
   failOnImpact: readonly ImpactLevel[] = ['critical', 'serious'],

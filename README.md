@@ -1,18 +1,29 @@
-# A11yLens
+<p align="center">
+  <img src="assets/a11ylens-hero.webp" alt="An optical lens bringing a sequence of interface elements into focus" width="760">
+</p>
 
-Accessibility regression checks for local web applications, with additional
-diagnostics for controls and content that software agents need to understand.
+<h1 align="center">A11yLens</h1>
 
-[Quick start](#quick-start) · [Agent usability](#agent-usability) · [CI and baselines](#regression-testing)
+<p align="center"><strong>Find accessibility regressions before they reach users.</strong></p>
 
-![Illustrative form example contrasting an input without a label and one with a visible Email label.](assets/readme-label.svg)
+<p align="center">A local CLI for web accessibility and AI-agent usability checks.</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#agent-usability">Agent usability</a> ·
+  <a href="#regression-testing">CI and baselines</a> ·
+  <a href="https://github.com/lowlevelbtw/A11yLens/actions">CI</a>
+</p>
+
+---
 
 A missing label or an ambiguous control can slip through a visual review.
-A11yLens scans local pages using axe-core and Playwright, provides HTML and
-JSON reports, and compares later results against a reviewed baseline.
-SARIF and screenshots are optional. No external AI calls or telemetry.
+A11yLens scans local pages with axe-core and Playwright, reports HTML and JSON
+findings, and compares later scans against a reviewed baseline. SARIF and
+screenshots are optional. No external AI calls or telemetry.
 
-The checks complement, rather than replace, human accessibility testing.
+Automated checks complement human accessibility testing. A page that needs
+manual review is not a clean page.
 
 <a id="overview"></a>
 <a id="catch-regressions-before-merging"></a>
@@ -140,7 +151,7 @@ An exit code of 0 is not proof of accessibility. A scan with incomplete findings
 
 ## Configuration and CLI
 
-Use [the example configuration](.a11ylens.example.json) as a starting point.
+Use [the example configuration](https://github.com/lowlevelbtw/A11yLens/blob/main/.a11ylens.example.json) as a starting point.
 
 ```bash
 node dist/src/cli.js --help
@@ -205,7 +216,7 @@ node dist/src/cli.js --version
 
 JSON and HTML reports are written by default. SARIF and screenshots are opt-in. SARIF artifact URIs identify normalized HTTP routes, not necessarily repository source files.
 
-The included [GitHub Actions workflow](.github/workflows/a11ylens.yml) builds the project, runs tests and checks the fixture baseline. Adapt it to your application rather than copying the fixture configuration unchanged.
+The included [GitHub Actions workflow](https://github.com/lowlevelbtw/A11yLens/blob/main/.github/workflows/a11ylens.yml) builds the project, runs tests and checks the fixture baseline. Adapt it to your application rather than copying the fixture configuration unchanged.
 
 ## Security and limitations
 
@@ -223,7 +234,7 @@ See [SECURITY.md](SECURITY.md) for the complete threat model and private vulnera
 
 ## Verification
 
-The v1.0.0 implementation includes **80 automated tests**: 67 unit tests and 13 real-Chromium integration tests.
+The automated suite includes unit tests and real-Chromium integration tests. Check the linked Actions runs for the exact revision and results.
 
 | Environment | Hosted CI |
 | --- | --- |
@@ -245,12 +256,12 @@ See the [live Actions history](https://github.com/lowlevelbtw/A11yLens/actions) 
 
 | Resource | Description |
 | --- | --- |
-| [Architecture](docs/ARCHITECTURE.md) | Design decisions and module responsibilities. |
-| [Example configuration](.a11ylens.example.json) | Working fixture scan setup. |
-| [Changelog](CHANGELOG.md) | Implementation and release history. |
-| [Provenance](docs/PROVENANCE_AND_ORIGINALITY.md) | Source and dependency attribution. |
+| [Architecture](https://github.com/lowlevelbtw/A11yLens/blob/main/docs/ARCHITECTURE.md) | Design decisions and module responsibilities. |
+| [Example configuration](https://github.com/lowlevelbtw/A11yLens/blob/main/.a11ylens.example.json) | Working fixture scan setup. |
+| [Changelog](https://github.com/lowlevelbtw/A11yLens/blob/main/CHANGELOG.md) | Implementation and release history. |
+| [Provenance](https://github.com/lowlevelbtw/A11yLens/blob/main/docs/PROVENANCE_AND_ORIGINALITY.md) | Source and dependency attribution. |
 | [Security policy](SECURITY.md) | Threat model and vulnerability reporting. |
-| [SBOM](SBOM.spdx.json) | Machine-readable dependency inventory. |
+| [SBOM](https://github.com/lowlevelbtw/A11yLens/blob/main/SBOM.spdx.json) | Machine-readable dependency inventory. |
 
 ## Contributing
 

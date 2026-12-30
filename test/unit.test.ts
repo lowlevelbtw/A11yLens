@@ -26,6 +26,7 @@ import { getGuidanceForRule } from '../src/guidance.js';
 import {
   AUTOMATED_ONLY_DISCLAIMER,
   SCHEMA_VERSION,
+  classifyPageFindings,
   evaluateGateStatus,
   normalizePageResult,
   serializeReport,
@@ -1544,6 +1545,47 @@ test('unit: evaluateGateStatus and HTML report gate pill stay aligned across CLE
   assert.match(renderHtmlReport(reportWithIncomplete, noRegression, ['serious']), /GATE: REVIEW/);
   const reportWithBlocker = { ...reportWithMinor, pages: [...reportWithMinor.pages, pageWithIncomplete] };
   assert.equal(evaluateGateStatus(reportWithBlocker, ['minor']).status, 'BLOCKED');
+});
+
+test('unit: incomplete-only pages display review rather than a clean finding badge', () => {
+  const clear = normalizePageResult({ id: 'clear-page', path: '/clear.html' }, {
+    violations: [], incomplete: [], passes: [], inapplicable: [],
+  });
+  const incomplete = normalizePageResult({ id: 'review-page', path: '/review.html' }, {
+    violations: [],
+    incomplete: [{
+      id: 'color-contrast', impact: 'serious', help: 'Manual contrast review',
+      nodes: [{ target: ['#example'] }],
+    }],
+    passes: [], inapplicable: [],
+  });
+  const affected = normalizePageResult({ id: 'affected-page', path: '/affected.html' }, {
+    violations: [{ id: 'label', impact: 'serious', help: 'Label inputs', nodes: [{ target: ['#name'] }] }],
+    incomplete: [], passes: [], inapplicable: [],
+  });
+  const mixed = { ...affected, pageId: 'mixed-page', path: '/mixed.html', incomplete: incomplete.incomplete, incompleteNodeCount: 1 };
+  const report: ScanReportOutput = {
+    schemaVersion: SCHEMA_VERSION,
+    disclaimer: AUTOMATED_ONLY_DISCLAIMER,
+    runtime: { nodeVersion: process.version, playwrightVersion: 'fixture', chromiumVersion: 'fixture', axeCoreVersion: 'fixture' },
+    pages: [clear, incomplete, affected, mixed],
+  };
+  assert.deepEqual(report.pages.map(classifyPageFindings), ['clear', 'review', 'violations', 'violations']);
+  const html = renderHtmlReport(report);
+  assert.deepEqual([...html.matchAll(/<span class="page-pill ([^"]+)">([^<]+)<[/]span>/g)].map((m) => m.slice(1)), [
+    ['page-pill-ok', 'CLEAN'],
+    ['page-pill-review', 'REVIEW'],
+    ['page-pill-fail', '1 VIOLATION'],
+    ['page-pill-fail', '1 VIOLATION'],
+  ]);
+  assert.deepEqual([...html.matchAll(/<span class="nav-count ([^"]+)">([^<]+)<[/]span>/g)].map((m) => m.slice(1)), [
+    ['nav-ok', '0'],
+    ['nav-review', '1 review'],
+    ['nav-fail', '1'],
+    ['nav-fail', '1'],
+  ]);
+  assert.equal(evaluateGateStatus({ ...report, pages: [clear, incomplete] }).status, 'REVIEW');
+  assert.equal(evaluateGateStatus(report).status, 'BLOCKED');
 });
 
 test('unit: config rejects output path collisions and parent/child overlaps', () => {

@@ -10,6 +10,7 @@
   "files": [
     "dist/src",
     "README.md",
+    "assets/a11ylens-hero.webp",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "SECURITY.md"

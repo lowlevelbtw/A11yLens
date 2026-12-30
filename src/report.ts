@@ -2,7 +2,7 @@ import { writeFileAtomic } from './config.js';
 import type { BaselineComparison } from './baseline.js';
 import { MANUAL_REVIEW_CHECKLIST, getGuidanceForRule } from './guidance.js';
 import type { ImpactLevel } from './config.js';
-import { evaluateGateStatus, type NormalizedFinding, type PageScanRecord, type ScanReportOutput } from './normalize.js';
+import { classifyPageFindings, evaluateGateStatus, type NormalizedFinding, type PageScanRecord, type ScanReportOutput } from './normalize.js';
 
 export function escapeHtml(value: string): string {
   return value
@@ -91,6 +91,11 @@ function renderFinding(finding: NormalizedFinding, category: 'violation' | 'inco
 
 function renderPageSection(page: PageScanRecord, index: number): string {
   const headingId = toSafeDomId(page.pageId, index);
+  const pageStatus = classifyPageFindings(page);
+  const pillVariant = pageStatus === 'violations' ? 'fail' : pageStatus === 'review' ? 'review' : 'ok';
+  const pillText = pageStatus === 'violations'
+    ? `${page.violationNodeCount} VIOLATION${page.violationNodeCount === 1 ? '' : 'S'}`
+    : pageStatus === 'review' ? 'REVIEW' : 'CLEAN';
   const idxTag = String(index + 1).padStart(2, '0');
   const blockedWarning =
     page.blockedResources.length > 0
@@ -121,7 +126,7 @@ function renderPageSection(page: PageScanRecord, index: number): string {
       <span class="idx-tag">${idxTag}</span>
       <h3 id="${headingId}">${escapeHtml(page.label ?? page.pageId)}</h3>
       <code class="route-tag">${escapeHtml(page.path)}</code>
-      <span class="page-pill ${page.violationNodeCount === 0 ? 'page-pill-ok' : 'page-pill-fail'}">${page.violationNodeCount === 0 ? 'CLEAN' : `${page.violationNodeCount} VIOLATION${page.violationNodeCount === 1 ? '' : 'S'}`}</span>
+      <span class="page-pill page-pill-${pillVariant}">${pillText}</span>
     </div>
     <p class="meta mono">
       VIOLATIONS <strong>${page.violationNodeCount}</strong> &middot;
@@ -332,8 +337,12 @@ export function renderHtmlReport(
       ? `<nav class="page-nav" aria-label="Scanned pages">
           ${report.pages
             .map(
-              (p, idx) =>
-                `<a class="nav-chip" href="#${toSafeDomId(p.pageId, idx)}"><span>${escapeHtml(p.label ?? p.pageId)}</span><span class="nav-count ${p.violationNodeCount === 0 ? 'nav-ok' : 'nav-fail'}">${p.violationNodeCount}</span></a>`
+              (p, idx) => {
+                const pageStatus = classifyPageFindings(p);
+                const variant = pageStatus === 'violations' ? 'fail' : pageStatus === 'review' ? 'review' : 'ok';
+                const count = pageStatus === 'review' ? `${p.incompleteNodeCount} review` : p.violationNodeCount;
+                return `<a class="nav-chip" href="#${toSafeDomId(p.pageId, idx)}"><span>${escapeHtml(p.label ?? p.pageId)}</span><span class="nav-count nav-${variant}">${count}</span></a>`;
+              }
             )
             .join('')}
         </nav>`
@@ -446,6 +455,7 @@ export function renderHtmlReport(
     .nav-chip:hover { border-color: var(--accent); background: var(--surface-2); }
     .nav-count { font-weight: 700; font-size: 11px; padding: 2px 6px; border-radius: 999px; }
     .nav-ok { background: #092419; color: #a7f3d0; }
+    .nav-review { background: #2e2608; color: #fef08a; }
     .nav-fail { background: #300e15; color: #fecaca; }
     .meta { color: var(--muted); font-size: 12.5px; margin: 8px 0; }
     .meta strong { color: var(--text); }
@@ -460,6 +470,7 @@ export function renderHtmlReport(
     .route-tag { background: var(--surface-2); border: 1px solid var(--border); padding: 3px 9px; border-radius: 4px; color: var(--accent); }
     .page-pill { margin-left: auto; font: 700 11px/1 var(--mono); letter-spacing: 0.08em; padding: 4px 8px; border-radius: 4px; }
     .page-pill-ok { background: #092419; color: #a7f3d0; border: 1px solid #34d399; }
+    .page-pill-review { background: #2e2608; color: #fef08a; border: 1px solid #facc15; }
     .page-pill-fail { background: #300e15; color: #fecaca; border: 1px solid #f87171; }
     .finding { background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--border-hi); border-radius: 6px; margin: 10px 0; transition: border-color 120ms ease; }
     .finding:hover { border-color: var(--border-hi); }

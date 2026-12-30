@@ -13,7 +13,7 @@ import {
   type BaselineComparison,
 } from './baseline.js';
 import { ConfigError, loadConfigFile, parseConfig, parseViewportString, resolveContainedOutputPath, validateConfigOutputPaths, writeFileAtomic, type A11yLensConfig, type ColorScheme } from './config.js';
-import { evaluateGateStatus, serializeReport } from './normalize.js';
+import { classifyPageFindings, evaluateGateStatus, serializeReport } from './normalize.js';
 import { APP_VERSION } from './version.js';
 import { writeHtmlReport } from './report.js';
 import { writeSarifReport } from './sarif.js';
@@ -667,7 +667,10 @@ async function main(): Promise<number> {
     );
     if (report.pages.length <= 12) {
       for (const p of report.pages) {
-        const mark = p.violationNodeCount === 0 ? paint('32', 'OK') : paint('31', `${p.violationNodeCount}v`);
+        const pageStatus = classifyPageFindings(p);
+        const mark = pageStatus === 'violations'
+          ? paint('31', `${p.violationNodeCount}v`)
+          : pageStatus === 'review' ? paint('33', 'REVIEW') : paint('32', 'OK');
         console.log(`  ${paint('2', '├─')} ${mark.padEnd(useAnsi ? 13 : 4)} ${p.path} ${paint('2', `(${p.passRuleCount} passed)`)}`);
       }
     }
