@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="104" viewBox="0 0 420 104" role="img" aria-labelledby="title">
+  <title id="title">A11yLens</title>
+  <rect width="420" height="104" rx="16" fill="#252647"/>
+  <g transform="translate(28 19)" fill="none" stroke="#d2c5ff" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="29" cy="28" r="23" stroke-width="5"/>
+    <path d="m46 46 20 20" stroke-width="6"/>
+    <path d="M17 28l8 8 17-17" stroke="#ffffff" stroke-width="5"/>
+  </g>
+  <text x="112" y="67" font-family="system-ui, sans-serif" font-size="47" font-weight="650" letter-spacing="-1.8" fill="#fff">A11yLens</text>
+</svg>

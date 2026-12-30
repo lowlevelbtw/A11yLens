@@ -1,14 +1,12 @@
-<h1 align="center">A11yLens</h1>
+<p align="center">
+  <img src="assets/wordmark.svg" alt="A11yLens" width="350">
+</p>
 
-<p align="center"><strong>Build accessible interfaces. Make regressions visible.</strong></p>
-
-<p align="center">Local-first accessibility and AI-agent usability testing for the web.</p>
+<p align="center">Accessibility and AI-agent usability checks for local web applications.</p>
 
 <p align="center">
-  <a href="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/lowlevelbtw/A11yLens/a11ylens.yml?branch=main&style=flat-square&label=CI"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
-  <img alt="Node.js 22 and 26 tested in CI" src="https://img.shields.io/badge/Node.js-22%20%7C%2026-339933?style=flat-square">
-  <img alt="Source version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-555?style=flat-square">
+  <a href="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml"><img alt="CI" src="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-62599b"></a>
 </p>
 
 <p align="center">
@@ -18,22 +16,22 @@
   <a href="#security-and-limitations">Security</a>
 </p>
 
----
+<a id="overview"></a>
 
-## Overview
+## Catch regressions before merging
 
-A small frontend change can remove a form label, introduce an ambiguous button name or break the heading structure without anyone noticing in a visual review.
+Scan a local page using axe-core and Playwright, review its accessibility and
+DOM-usability findings, then compare later scans with a reviewed baseline.
 
-A11yLens helps you find those problems before deployment. It is an open-source command-line tool that scans local web interfaces, produces findings you can inspect, and compares them with a **reviewed baseline** so new issues are easier to spot.
+| What changed? | What to investigate |
+| --- | --- |
+| A form label disappeared | Accessibility and control naming |
+| Two controls have the same name | Ambiguous agent interaction |
+| A known issue becomes more severe | Baseline regression |
 
-- **Accessibility:** Find issues with [axe-core](https://github.com/dequelabs/axe-core) and review affected elements, impact levels and remediation guidance.
-- **Agent usability:** Identify structural, naming and locator problems that can make interfaces difficult for automated agents to use.
-- **Regression testing:** Compare scans with a reviewed baseline to detect new or worsened findings.
-- **Reporting:** Generate HTML and JSON reports, optional SARIF output and failure screenshots.
-
-Scans run locally using Playwright Chromium. No external AI calls or telemetry are used.
-
-A typical use case is a pull request that changes a form. Run the same scan before and after the change, and inspect any new missing-label or ambiguous-control findings before merging. The scan helps you investigate a regression; it does not replace manual accessibility testing.
+Findings are available in HTML and JSON, with optional SARIF and screenshots.
+Scans run locally without external AI calls or telemetry. Automated checks do
+not replace keyboard, screen-reader or human accessibility testing.
 
 ## Quick start
 
