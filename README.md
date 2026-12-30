@@ -1,37 +1,21 @@
-<p align="center">
-  <img src="assets/wordmark.svg" alt="A11yLens" width="350">
-</p>
+# A11yLens
 
-<p align="center">Accessibility and AI-agent usability checks for local web applications.</p>
+Accessibility regression checks for local web applications, with additional
+diagnostics for controls and content that software agents need to understand.
 
-<p align="center">
-  <a href="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml"><img alt="CI" src="https://github.com/lowlevelbtw/A11yLens/actions/workflows/a11ylens.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-62599b"></a>
-</p>
+[Quick start](#quick-start) · [Agent usability](#agent-usability) · [CI and baselines](#regression-testing)
 
-<p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#agent-usability">Agent usability</a> ·
-  <a href="#regression-testing">Regression testing</a> ·
-  <a href="#security-and-limitations">Security</a>
-</p>
+![Illustrative form example contrasting an input without a label and one with a visible Email label.](assets/readme-label.svg)
+
+A missing label or an ambiguous control can slip through a visual review.
+A11yLens scans local pages using axe-core and Playwright, provides HTML and
+JSON reports, and compares later results against a reviewed baseline.
+SARIF and screenshots are optional. No external AI calls or telemetry.
+
+The checks complement, rather than replace, human accessibility testing.
 
 <a id="overview"></a>
-
-## Catch regressions before merging
-
-Scan a local page using axe-core and Playwright, review its accessibility and
-DOM-usability findings, then compare later scans with a reviewed baseline.
-
-| What changed? | What to investigate |
-| --- | --- |
-| A form label disappeared | Accessibility and control naming |
-| Two controls have the same name | Ambiguous agent interaction |
-| A known issue becomes more severe | Baseline regression |
-
-Findings are available in HTML and JSON, with optional SARIF and screenshots.
-Scans run locally without external AI calls or telemetry. Automated checks do
-not replace keyboard, screen-reader or human accessibility testing.
+<a id="catch-regressions-before-merging"></a>
 
 ## Quick start
 
