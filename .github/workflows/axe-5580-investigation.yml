@@ -1,0 +1,78 @@
+name: Stacked dialog contrast investigation
+# Upstream diagnostic only; do not merge into product CI.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/axe-5580-investigation.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare DOM order and top-layer order
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          evidence="$RUNNER_TEMP/axe-5580-evidence"
+          mkdir -p "$evidence"
+          cd "$work"
+          npm init -y
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.65.2 axe4140@npm:axe-core@4.14.0 axe4141@npm:axe-core@4.14.1
+          cp package-lock.json "$evidence/"
+          ./node_modules/.bin/playwright install chromium --only-shell
+          cat > compare.cjs <<'JS'
+          const fs = require('node:fs');
+          const { chromium } = require('playwright');
+          // Independent minimal fixture based on the behavior described in
+          // https://github.com/dequelabs/axe-core/issues/5580 (stacked modal dialogs).
+          const html = '<!doctype html><html lang="en"><head><title>Modal contrast</title><style>body{margin:0;background:#fff;color:#000;font:16px sans-serif}dialog[open]{position:fixed;inset:0;z-index:80;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}dialog::backdrop{background:transparent}.sheet{width:300px;padding:24px;background:#fff;color:#000}</style></head><body><main><p>Page content</p></main><dialog id="early" aria-label="Early"><div class="sheet"><p id="early-text">Earlier dialog text</p></div></dialog><dialog id="late" aria-label="Late"><div class="sheet"><p id="late-text">Later dialog text</p><p>Extra content</p><p>Extra content</p></div></dialog></body></html>';
+          (async()=>{
+            const browser=await chromium.launch();
+            const results=[];
+            try {
+              for(const pkg of ['axe4140','axe4141']){
+                for(const reverse of [false,true]){
+                  const page=await browser.newPage({viewport:{width:900,height:700}});
+                  try{
+                    await page.setContent(html);
+                    const top=reverse?'early':'late';
+                    await page.evaluate(reverse=>{
+                      const order=reverse?['late','early']:['early','late'];
+                      for(const id of order)document.getElementById(id).showModal();
+                    },reverse);
+                    await page.addScriptTag({content:require(pkg).source});
+                    const result=await page.evaluate(async top=>{
+                      const target=document.getElementById(top+'-text');
+                      const rect=target.getBoundingClientRect();
+                      const actual=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+                      if(actual!==target)throw Error('Unexpected visible topmost target: '+actual?.id);
+                      const r=await window.axe.run(document,{runOnly:['color-contrast']});
+                      const matches=Object.fromEntries(['violations','incomplete','passes','inapplicable'].map(k=>[k,r[k].flatMap(rule=>rule.nodes.filter(n=>n.target.flat(Infinity).includes('#'+target.id)).map(n=>({target:n.target,summary:n.failureSummary??null,checks:[...n.any,...n.all,...n.none].map(c=>({id:c.id,message:c.message,data:c.data}))})))]));
+                      return {version:window.axe.version,top:target.id,elementFromPoint:actual.id,matches};
+                    },top);
+                    results.push({reverse,...result});
+                  }finally{await page.close();}
+                }
+              }
+              const result={scope:'Independent reduced stacked-dialog fixture from issue #5580 description; no upstream fix',node:process.version,browser:browser.version(),results};
+              fs.writeFileSync(process.env.RUNNER_TEMP+'/axe-5580-evidence/results.json',JSON.stringify(result,null,2));
+              console.log(JSON.stringify(result,null,2));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          cp compare.cjs "$evidence/"
+          node compare.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: axe-5580-evidence
+          path: ${{ runner.temp }}/axe-5580-evidence/
+          if-no-files-found: warn
+          retention-days: 14

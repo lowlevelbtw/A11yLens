@@ -1,0 +1,126 @@
+name: Upstream stacked modal regression test
+# Diagnostic only. Do not merge into A11yLens product CI.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/axe-5580-upstream-test.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact upstream development source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dequelabs/axe-core
+          ref: 2c38c3e16dc302b228424e60f42b3e8fa34c43ce
+          persist-credentials: false
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install upstream dependencies and build
+        run: |
+          pnpm ci
+          pnpm run build
+      - name: Add native regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/axe-5580-native"
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("test/commons/dom/get-element-stack.js")
+          source = path.read_text()
+          anchor = """  describe('stack order', () => {\n"""
+          assert source.count(anchor) == 1, "unexpected upstream test layout"
+          test = '''
+              [false, true].forEach(reverse => {
+                it(`orders stacked modal dialogs by opening order (reverse: ${reverse})`, () => {
+                  fixture.innerHTML = html`
+                    <style>
+                      dialog[open] {
+                        position: fixed;
+                        inset: 0;
+                        z-index: 80;
+                        width: 100%;
+                        height: 100%;
+                        max-width: none;
+                        max-height: none;
+                        margin: 0;
+                        padding: 0;
+                        border: 0;
+                        background: rgba(0, 0, 0, 0.4);
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                      }
+                      dialog::backdrop {
+                        background: transparent;
+                      }
+                      .sheet {
+                        width: 300px;
+                        padding: 24px;
+                        background: white;
+                        color: black;
+                      }
+                    </style>
+                    <dialog id="early" aria-label="Early">
+                      <div class="sheet"><p id="early-text">Earlier dialog text</p></div>
+                    </dialog>
+                    <dialog id="late" aria-label="Late">
+                      <div class="sheet">
+                        <p id="late-text">Later dialog text</p>
+                        <p>Extra content</p>
+                        <p>Extra content</p>
+                      </div>
+                    </dialog>
+                  `;
+                  const early = fixture.querySelector('#early');
+                  const late = fixture.querySelector('#late');
+                  const order = reverse ? [late, early] : [early, late];
+                  try {
+                    order.forEach(dialog => dialog.showModal());
+                    axe.testUtils.flatTreeSetup(document.documentElement);
+                    const target = order[1].querySelector('p');
+                    const rect = target.getBoundingClientRect();
+                    assert.equal(
+                      document.elementFromPoint(
+                        rect.x + rect.width / 2,
+                        rect.y + rect.height / 2
+                      ),
+                      target,
+                      'browser confirms the topmost text'
+                    );
+                    assert.equal(
+                      getElementStack(target)[0],
+                      target,
+                      'axe stack starts with the visible text'
+                    );
+                  } finally {
+                    order.slice().reverse().forEach(dialog => dialog.close());
+                  }
+                });
+              });
+          '''
+          path.write_text(source.replace(anchor, anchor + test, 1))
+          PY
+          pnpm exec prettier --write test/commons/dom/get-element-stack.js
+          git diff -- test/commons/dom/get-element-stack.js > "$RUNNER_TEMP/axe-5580-native/regression.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/axe-5580-native/UPSTREAM_COMMIT"
+      - name: Run native upstream stack tests (red test expected)
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm run test:unit --files test/commons/dom/get-element-stack.js 2>&1 | tee "$RUNNER_TEMP/axe-5580-native/test.log"
+      - name: Retain patch and actual test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: axe-5580-native-regression
+          path: ${{ runner.temp }}/axe-5580-native/
+          if-no-files-found: warn
+          retention-days: 14

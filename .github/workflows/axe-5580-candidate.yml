@@ -1,0 +1,100 @@
+name: Verify upstream modal fix candidate
+# Diagnostic only; no upstream writes or product merge.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/axe-5580-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: develop
+            ref: 2c38c3e16dc302b228424e60f42b3e8fa34c43ce
+          - label: maintainer-pr
+            ref: 3bdf36dfedf4e2c448aac88c9b405b0a2a64b398
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: dequelabs/axe-core
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Build exact source
+        run: |
+          pnpm ci
+          pnpm run build
+          git rev-parse HEAD
+      - name: Verify real modal contrast and negative controls
+        shell: bash
+        env:
+          CASE_LABEL: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/modal-candidate"
+          mkdir -p "$evidence"
+          git rev-parse HEAD > "$evidence/SOURCE_COMMIT"
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          cp axe.js "$work/axe.js"
+          cd "$work"
+          printf '%s\n' '{"name":"modal-probe","version":"1.0.0","private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright@1.65.2
+          cp package-lock.json "$evidence/"
+          ./node_modules/.bin/playwright install chromium --only-shell
+          cat > probe.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs');
+          const html='<!doctype html><html lang="en"><head><title>Modal contrast</title><style>body{margin:0;background:#fff;color:#000;font:16px sans-serif}dialog[open]{position:fixed;inset:0;z-index:80;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}dialog::backdrop{background:transparent}.sheet{width:300px;padding:24px;background:#fff;color:#000}</style></head><body><main><p>Page content</p></main><dialog id="early" aria-label="Early"><div class="sheet"><p id="early-text">Earlier dialog text</p></div></dialog><dialog id="late" aria-label="Late"><div class="sheet"><p id="late-text">Later dialog text</p><p>Extra content</p><p>Extra content</p></div></dialog></body></html>';
+          (async()=>{
+            const browser=await chromium.launch();
+            const results=[];
+            try{
+              for(const reverse of [false,true]){
+                for(const low of [false,true]){
+                  const page=await browser.newPage({viewport:{width:900,height:700}});
+                  try{
+                    await page.setContent(html);
+                    const top=reverse?'early':'late';
+                    await page.evaluate(({reverse,low,top})=>{
+                      for(const id of reverse?['late','early']:['early','late'])document.getElementById(id).showModal();
+                      if(low)document.getElementById(top+'-text').style.color='#aaa';
+                    },{reverse,low,top});
+                    await page.addScriptTag({path:'axe.js'});
+                    const result=await page.evaluate(async top=>{
+                      const target=document.getElementById(top+'-text');
+                      const rect=target.getBoundingClientRect();
+                      const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+                      if(hit!==target)throw Error('Browser hit-test control failed');
+                      const r=await axe.run(document,{runOnly:['color-contrast']});
+                      const findings=Object.fromEntries(['passes','violations','incomplete','inapplicable'].map(k=>[k,r[k].flatMap(rule=>rule.nodes.filter(n=>n.target.flat(Infinity).includes('#'+target.id)).map(n=>({target:n.target,data:[...n.any,...n.all,...n.none].map(c=>c.data)})))]));
+                      return {version:axe.version,target:target.id,hit:hit.id,findings};
+                    },top);
+                    results.push({reverse,low,...result});
+                  }finally{await page.close();}
+                }
+              }
+              const output={scope:'Independent rule-level verification of existing maintainer PR #5621; not our fix',label:process.env.CASE_LABEL,browser:browser.version(),results};
+              fs.writeFileSync(process.env.RUNNER_TEMP+'/modal-candidate/results.json',JSON.stringify(output,null,2));
+              console.log(JSON.stringify(output,null,2));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          cp probe.cjs "$evidence/"
+          node probe.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modal-candidate-${{ matrix.label }}
+          path: ${{ runner.temp }}/modal-candidate/
+          retention-days: 14
+          if-no-files-found: warn
