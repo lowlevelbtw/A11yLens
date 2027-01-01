@@ -1,0 +1,100 @@
+name: Angular Material contrast investigation
+# Diagnostic only. Do not merge into product CI.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/axe-5341-angular.yml'
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and scan version-pinned Angular Material application
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          evidence="$RUNNER_TEMP/axe-angular-evidence"
+          mkdir -p "$evidence"
+          cd "$work"
+          npm init -y
+          npm install --ignore-scripts --no-audit --no-fund --save-exact @angular/core@21.0.0 @angular/common@21.0.0 @angular/compiler@21.0.0 @angular/platform-browser@21.0.0 @angular/forms@21.0.0 @angular/animations@21.0.0 @angular/material@21.0.0 @angular/cdk@21.0.0 rxjs@7.8.2 tslib@2.8.1 esbuild@0.25.12 playwright@1.65.2 axe412@npm:axe-core@4.12.1 axe413@npm:axe-core@4.13.0 axe414@npm:axe-core@4.14.1
+          cp package-lock.json "$evidence/"
+          ./node_modules/.bin/playwright install chromium --only-shell
+          cat > app.ts <<'TS'
+          import '@angular/compiler';
+          import { Component, provideZonelessChangeDetection } from '@angular/core';
+          import { bootstrapApplication } from '@angular/platform-browser';
+          import { ReactiveFormsModule, FormGroup, FormControl } from '@angular/forms';
+          import { MatFormFieldModule } from '@angular/material/form-field';
+          import { MatInputModule } from '@angular/material/input';
+          @Component({
+            selector: 'demo-root',
+            standalone: true,
+            imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule],
+            template: '<form [formGroup]="form"><mat-form-field><mat-label>Disabled field</mat-label><input matInput formControlName="fax"><mat-hint id="disabled-hint">Disabled hint</mat-hint></mat-form-field><mat-form-field><mat-label>Enabled field</mat-label><input matInput formControlName="enabled"><mat-hint id="enabled-hint">Enabled hint</mat-hint></mat-form-field></form>'
+          })
+          class Demo {
+            form = new FormGroup({
+              fax: new FormControl({value:'Text in disabled input',disabled:true}),
+              enabled: new FormControl('Enabled input')
+            });
+          }
+          bootstrapApplication(Demo, {providers:[provideZonelessChangeDetection()]}).catch(e=>console.error(e));
+          TS
+          ./node_modules/.bin/esbuild app.ts --bundle --platform=browser --format=iife --outfile=app.js --tsconfig-raw='{"compilerOptions":{"experimentalDecorators":true,"useDefineForClassFields":false}}'
+          cat > run.cjs <<'JS'
+          const fs = require('node:fs');
+          const {chromium} = require('playwright');
+          (async()=>{
+            const browser = await chromium.launch();
+            const results = [];
+            const errors = [];
+            try {
+              for (const pkg of ['axe412','axe413','axe414']) {
+                for (const override of [false,true]) {
+                  const page = await browser.newPage();
+                  try {
+                    page.on('pageerror', e=>errors.push(String(e)));
+                    await page.setContent('<!doctype html><html lang="en"><head><title>Angular Material comparison</title></head><body><demo-root></demo-root></body></html>');
+                    await page.addStyleTag({path:'node_modules/@angular/material/prebuilt-themes/indigo-pink.css'});
+                    if(override) await page.addStyleTag({content:'body{background:white} #disabled-hint,#enabled-hint{color:#a8a9a9!important}'});
+                    await page.addScriptTag({path:'app.js'});
+                    await page.locator('#disabled-hint').waitFor({state:'visible'});
+                    if (!(await page.locator('input[formcontrolname="fax"]').isDisabled())) throw Error('disabled control not rendered');
+                    if (!(await page.locator('input[formcontrolname="enabled"]').isEnabled())) throw Error('enabled control not rendered');
+                    await page.addScriptTag({content:require(pkg).source});
+                    const data = await page.evaluate(async()=>{
+                      const r=await window.axe.run(document,{runOnly:{type:'rule',values:['color-contrast']}});
+                      const hints=['disabled-hint','enabled-hint'].map(id=>{
+                        const el=document.getElementById(id);
+                        return {id,color:getComputedStyle(el).color,background:getComputedStyle(el).backgroundColor,field:el.closest('mat-form-field').outerHTML};
+                      });
+                      return {version:window.axe.version,hints,findings:Object.fromEntries(['violations','incomplete','passes','inapplicable'].map(k=>[k,r[k].flatMap(rule=>rule.nodes.map(n=>({target:n.target,summary:n.failureSummary??null})))]))};
+                    });
+                    results.push({package:pkg,override,...data});
+                  } finally {await page.close();}
+                }
+              }
+              const result={scope:'Independent Angular Material 21.0.0 reactive form; not reporter StackBlitz; stock theme and explicit reported color',node:process.version,browser:browser.version(),errors,results};
+              fs.writeFileSync(process.env.RUNNER_TEMP+'/axe-angular-evidence/results.json',JSON.stringify(result,null,2));
+              console.log(JSON.stringify(result,null,2));
+              if(errors.length) process.exitCode=1;
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          cp app.ts run.cjs "$evidence/"
+          node run.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: axe-5341-angular-evidence
+          path: ${{ runner.temp }}/axe-angular-evidence/
+          if-no-files-found: warn
+          retention-days: 14
